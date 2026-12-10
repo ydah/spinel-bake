@@ -1,0 +1,1 @@
+spinel-bake: ErrObject::ORIGIN: the value has no Ruby literal (undefined class/module Pt); M0 bakes nil, true, false, Integer, Float, String, Symbol, Array, Hash and Range

@@ -1,0 +1,1 @@
+spinel-bake: stage 0 failed: lib/err_raise.rb:3:in 'ErrRaise.load': bad table (ArgumentError)

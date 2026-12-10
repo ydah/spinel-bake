@@ -1,0 +1,4 @@
+build/
+spinel/
+/bench/bake/*/data/
+/bench/bake/*/build/

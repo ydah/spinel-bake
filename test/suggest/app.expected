@@ -1,0 +1,6 @@
+candidates:
+  Words::INDEX  lib/words.rb:9
+not candidates:
+  Words::LIMIT  lib/words.rb:8: too fast
+  Conf::USER  lib/conf.rb:2: reads ENV
+  SMALL  app.rb:3: app.rb:4: not a definition; move the baked constant to a file of definitions only

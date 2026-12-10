@@ -1,0 +1,526 @@
+# frozen_string_literal: true
+
+# spinel-bake: compute the constants marked `# spinel: bake` at build time
+# and write a copy of the source tree with their values as Ruby literals.
+# See README.md and docs/design.md.
+
+require "prism"
+require "fileutils"
+require "digest"
+require "open3"
+require "pathname"
+require "rbconfig"
+
+module SpinelBake
+  class Error < StandardError; end
+
+  MARK = /\A#\s*spinel:\s*bake\s*\z/
+
+  # Calls that a file of definitions may make at the top level.
+  DEF_CALLS = %i[require require_relative attr_reader attr_writer attr_accessor
+                 include extend prepend private public protected module_function
+                 private_constant public_constant].freeze
+
+  # Reads that make the value depend on the build machine (design, T3).
+  ENV_CONSTS = { ENV: "ENV", ARGV: "ARGV", Random: "Random" }.freeze
+  ENV_GVARS = { "$0": "$0", "$PROGRAM_NAME": "$PROGRAM_NAME", "$*": "$*" }.freeze
+
+  Const = Struct.new(:name, :file, :node)
+
+  # Stage 0 writes, for each value, the frozen? flag of each object in the
+  # order of a walk: the object, then the elements of an Array, or the key
+  # and the value of each pair of a Hash.
+  FROZEN_WALK = <<~RUBY
+    def __spinel_bake_frozen(v, out)
+      out << (v.frozen? ? "1" : "0")
+      if v.is_a?(Array)
+        v.each { |e| __spinel_bake_frozen(e, out) }
+      elsif v.is_a?(Hash)
+        v.each { |k, x| __spinel_bake_frozen(k, out); __spinel_bake_frozen(x, out) }
+      end
+      out
+    end
+  RUBY
+
+  # The [bake] table of spin.toml: inputs and allow, arrays of strings.
+  # ponytail: reads only `key = ["a", "b"]`, a TOML library when spin.toml
+  # grows more forms.
+  def self.read_config(path)
+    cfg = { inputs: [], allow: [] }
+    return cfg unless File.file?(path)
+    sec = File.read(path)[/^\[bake\]\s*\n(.*?)(?=^\[|\z)/m, 1] or return cfg
+    cfg.each_key do |key|
+      list = sec[/^\s*#{key}\s*=\s*\[(.*?)\]/m, 1] or next
+      cfg[key] = list.scan(/"([^"]*)"/).flatten
+    end
+    cfg
+  end
+
+  class Project
+    attr_reader :root, :entry, :work
+
+    def initialize(entry, work: nil, spinel: nil, ruby: nil, int_overflow: nil, log: $stderr)
+      raise Error, "no such file: #{entry}" unless File.file?(entry)
+      @entry = File.realpath(entry)
+      @root = find_root(File.dirname(@entry))
+      # Real paths: spinel resolves require_relative from the real path.
+      @work = File.expand_path(work || File.join(@root, "build/bake"))
+      FileUtils.mkdir_p(@work)
+      @work = File.realpath(@work)
+      cfg = SpinelBake.read_config(File.join(@root, "spin.toml"))
+      @inputs = cfg[:inputs]
+      @allow = cfg[:allow]
+      @spinel = spinel || ENV["SPINEL"] || "spinel"
+      @ruby = ruby || RbConfig.ruby
+      @int_overflow = int_overflow
+      @log = log
+      @trees = {}
+    end
+
+    # T1-T6: find the marks, run stage 0, write the baked tree.
+    # Returns the baked constants.
+    def bake
+      files = load_order(@entry)
+      consts = files.flat_map { |f| marked_consts(f) }
+      raise Error, "no constant has the mark `# spinel: bake`" if consts.empty?
+      marked = consts.map(&:file).uniq
+      marked.each { |f| check_definitions(f) }
+      stage0_files = marked.flat_map { |f| load_order(f) }.uniq
+      check_env(stage0_files, consts)
+      values = stage0(consts, marked, stage0_files)
+      write_baked(consts, values)
+      consts
+    end
+
+    # T5: compile the original and the baked tree, run both and CRuby on
+    # both, and compare. Returns the common output.
+    def check(args = [])
+      baked_entry = baked_path(@entry)
+      runs = {
+        "spinel, original" => [compile(@entry, File.join(@work, "orig")), @root],
+        "spinel, baked" => [compile(baked_entry, File.join(@work, "app")), baked_root],
+        "CRuby, original" => [[@ruby, @entry], @root],
+        "CRuby, baked" => [[@ruby, baked_entry], baked_root]
+      }
+      outs = runs.transform_values { |(cmd, dir)| capture(*Array(cmd), *args, chdir: dir) }
+      ref = outs["spinel, baked"]
+      outs.each do |who, out|
+        next if out == ref
+        raise Error, "the output of #{who} differs from the baked binary:\n" \
+                     "--- #{who}\n#{out[0]}--- spinel, baked\n#{ref[0]}"
+      end
+      ref[0]
+    end
+
+    # T9: time each constant assignment of one run, and list the constants
+    # worth a mark.
+    def suggest(args = [], min_ms: 1.0)
+      dst = File.join(@work, "suggest")
+      FileUtils.rm_rf(dst)
+      copy_tree(@root, dst, ["build", ".git"])
+      consts = load_order(@entry).flat_map { |f| top_consts(f) }
+      consts.group_by(&:file).each do |file, cs|
+        src = File.binread(file)
+        cs.sort_by { |c| -c.node.location.start_offset }.each do |c|
+          loc = c.node.location
+          src.insert(loc.end_offset,
+                     "; $stderr.puts(\"spinel-bake-time #{c.name} \" + " \
+                     "(Process.clock_gettime(Process::CLOCK_MONOTONIC) - $spinel_bake_t0).to_s)")
+          src.insert(loc.start_offset, "$spinel_bake_t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC); ")
+        end
+        File.binwrite(File.join(dst, rel(file)), src)
+      end
+      bin = compile(File.join(dst, rel(@entry)), File.join(@work, "suggest.bin"))
+      _out, err, = capture(bin, *args, chdir: @root)
+      times = err.scan(/^spinel-bake-time (\S+) (\S+)$/).to_h { |n, t| [n, t.to_f * 1000] }
+      rows = consts.map do |c|
+        why = reason_not(c) || (times[c.name].nil? && "not reached") ||
+              (times[c.name] < min_ms && "too fast")
+        [c, times[c.name], why]
+      end
+      good, bad = rows.partition { |r| !r[2] }
+      lines = ["candidates:"]
+      good.sort_by { |r| -r[1] }.each { |c, t, _| lines << format("  %10.3f ms  %s  %s", t, c.name, where(c)) }
+      lines << "  (none)" if good.empty?
+      lines << "not candidates:"
+      bad.each { |c, t, why| lines << format("  %10s     %s  %s: %s", t ? format("%.3f ms", t) : "-", c.name, where(c), why) }
+      lines.join("\n") + "\n"
+    end
+
+    private
+
+    def find_root(dir)
+      d = dir
+      loop do
+        return d if File.file?(File.join(d, "spin.toml"))
+        up = File.dirname(d)
+        return dir if up == d
+        d = up
+      end
+    end
+
+    def rel(path) = Pathname(path).relative_path_from(@root).to_s
+    def where(c) = "#{rel(c.file)}:#{c.node.location.start_line}"
+    def baked_root = File.join(@work, "baked")
+    def baked_path(file) = File.join(baked_root, rel(file))
+
+    def tree(file)
+      @trees[file] ||= begin
+        res = Prism.parse_file(file)
+        unless res.success?
+          e = res.errors.first
+          raise Error, "#{rel(file)}:#{e.location.start_line}: #{e.message}"
+        end
+        res
+      end
+    end
+
+    def walk(node, &blk)
+      yield node
+      node.compact_child_nodes.each { |c| walk(c, &blk) }
+    end
+
+    # The files that `file` loads with require_relative, depth first, each
+    # after the files it loads, and `file` last.
+    def load_order(file, seen = {}, out = [])
+      return out if seen[file]
+      seen[file] = true
+      walk(tree(file).value) do |n|
+        next unless n.is_a?(Prism::CallNode) && n.name == :require_relative && n.receiver.nil?
+        arg = n.arguments&.arguments&.first
+        next unless arg.is_a?(Prism::StringNode)
+        dep = File.expand_path(arg.unescaped, File.dirname(file))
+        dep += ".rb" unless dep.end_with?(".rb")
+        load_order(dep, seen, out) if File.file?(dep)
+      end
+      out << file
+    end
+
+    # T1: the constants of `file` with the mark on the line before.
+    def marked_consts(file)
+      res = tree(file)
+      lines = res.comments.select { |c| c.location.slice.strip.match?(MARK) }.map { |c| c.location.start_line }
+      return [] if lines.empty?
+      by_line = top_consts(file).to_h { |c| [c.node.location.start_line, c] }
+      lines.map do |l|
+        by_line[l + 1] or
+          raise Error, "#{rel(file)}:#{l + 1}: `# spinel: bake` must come right before a constant assignment"
+      end
+    end
+
+    # The constant assignments of `file` outside methods and blocks.
+    def top_consts(file, node = tree(file).value, nest = [], out = [])
+      case node
+      when Prism::ModuleNode, Prism::ClassNode
+        nest += [node.constant_path.full_name]
+        top_consts(file, node.body, nest, out) if node.body
+        return out
+      when Prism::DefNode, Prism::BlockNode, Prism::LambdaNode
+        return out
+      when Prism::ConstantWriteNode
+        out << Const.new((nest + [node.name.to_s]).join("::"), file, node)
+      when Prism::ConstantPathWriteNode
+        out << Const.new((nest + [node.target.full_name]).join("::"), file, node)
+      end
+      node.compact_child_nodes.each { |c| top_consts(file, c, nest, out) }
+      out
+    end
+
+    def stmts(node)
+      return [] if node.nil?
+      node.is_a?(Prism::StatementsNode) ? node.body : [node]
+    end
+
+    # T1: a file with a baked constant holds definitions only.
+    def check_definitions(file)
+      bad = first_non_def(stmts(tree(file).value.statements))
+      return unless bad
+      raise Error, "#{rel(file)}:#{bad.location.start_line}: not a definition; " \
+                   "move the baked constant to a file of definitions only"
+    end
+
+    def first_non_def(list)
+      list.each do |s|
+        case s
+        when Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode
+          bad = first_non_def(stmts(s.body)) and return bad
+        when Prism::DefNode, Prism::ConstantWriteNode, Prism::ConstantPathWriteNode, Prism::AliasMethodNode
+          next
+        when Prism::CallNode
+          return s unless s.receiver.nil? && DEF_CALLS.include?(s.name)
+        else
+          return s
+        end
+      end
+      nil
+    end
+
+    # Why `c` is not a candidate for a mark, or nil.
+    def reason_not(c)
+      check_definitions(c.file)
+      hit = env_hits(c.node.value).first
+      hit && "reads #{hit[1]}"
+    rescue Error => e
+      e.message
+    end
+
+    # T3: refuse the values of the build machine in the files of stage 0.
+    def check_env(files, consts)
+      files.each do |file|
+        env_hits(tree(file).value).each do |node, what|
+          c = consts.find do |k|
+            k.file == file && k.node.location.start_offset <= node.location.start_offset &&
+              node.location.end_offset <= k.node.location.end_offset
+          end
+          who = c ? c.name : "a file of stage 0"
+          raise Error, "#{rel(file)}:#{node.location.start_line}: #{who} reads #{what} at build time; " \
+                       "allow it in [bake] allow of spin.toml, or do not bake it"
+        end
+      end
+    end
+
+    def env_hits(root)
+      hits = []
+      ok = {}.compare_by_identity
+      walk(root) do |n|
+        next if ok[n]
+        case n
+        when Prism::CallNode
+          r = n.receiver
+          rname = r.is_a?(Prism::ConstantReadNode) ? r.name : nil
+          if rname == :ENV && %i[[] fetch key?].include?(n.name)
+            arg = n.arguments&.arguments&.first
+            ok[r] = true if arg.is_a?(Prism::StringNode) && @allow.include?("ENV:#{arg.unescaped}")
+          elsif rname == :Dir && %i[pwd getwd].include?(n.name)
+            hits << [n, "Dir.#{n.name}"]
+          elsif rname == :Time && n.name == :now
+            hits << [n, "Time.now"] unless @allow.include?("time")
+          elsif (r.nil? || rname == :Kernel) && %i[rand srand].include?(n.name)
+            hits << [n, n.name.to_s] unless @allow.include?("random")
+          end
+        when Prism::ConstantReadNode
+          what = ENV_CONSTS[n.name] or next
+          next if what == "Random" && @allow.include?("random")
+          hits << [n, what]
+        when Prism::GlobalVariableReadNode
+          what = ENV_GVARS[n.name] and hits << [n, what]
+        end
+      end
+      hits.sort_by { |n, _| n.location.start_offset }
+    end
+
+    def inputs_files
+      @inputs.flat_map { |g| Dir.glob(g, base: @root) }.sort.uniq.map { |f| File.join(@root, f) }
+    end
+
+    def input?(relpath)
+      @inputs.any? { |g| File.fnmatch?(g, relpath, File::FNM_PATHNAME | File::FNM_EXTGLOB) }
+    end
+
+    # T2, T3, T6, T8: build and run stage 0, check it, and load its values.
+    def stage0(consts, marked, files)
+      dir = File.join(@work, "bake0")
+      FileUtils.mkdir_p(dir)
+      src = bake0_source(consts, marked, dir)
+      File.write(File.join(dir, "bake0.rb"), src)
+      key = Digest::SHA256.hexdigest(Marshal.dump([
+        src, files.map { |f| [rel(f), File.binread(f)] },
+        inputs_files.map { |f| [rel(f), File.binread(f)] },
+        spinel_version, @int_overflow.to_s, @allow.sort
+      ]))
+      cache = File.join(@work, "cache", key)
+      if File.directory?(cache)
+        @log.puts "spinel-bake: stage 0: cached (#{key[0, 12]})"
+      else
+        run_stage0(dir, consts, cache)
+      end
+      consts.each_with_index.to_h do |c, i|
+        [c, [load_value(cache, i, c.name), File.read(File.join(cache, "#{i}.frozen"))]]
+      end
+    end
+
+    def bake0_source(consts, marked, dir)
+      req = marked.map { |f| "require_relative #{Pathname(f.delete_suffix('.rb')).relative_path_from(dir).to_s.inspect}" }
+      dump = consts.each_with_index.map do |c, i|
+        "File.binwrite(File.join(out, \"#{i}.marshal\"), Marshal.dump(#{c.name}))\n" \
+          "File.write(File.join(out, \"#{i}.frozen\"), __spinel_bake_frozen(#{c.name}, +\"\"))"
+      end
+      ["# Generated by spinel-bake: stage 0.", *req, FROZEN_WALK, "out = ARGV[0]", *dump].join("\n") + "\n"
+    end
+
+    def run_stage0(dir, consts, cache)
+      bin = compile(File.join(dir, "bake0.rb"), File.join(dir, "bake0"))
+      runs = %w[run1 run2].map do |r|
+        out = File.join(dir, r)
+        FileUtils.rm_rf(out)
+        FileUtils.mkdir_p(out)
+        o, e, st = Open3.capture3(bin, out, chdir: @root)
+        e = e.gsub("#{@root}/", "")
+        raise Error, "stage 0 failed: #{e}" unless st.success?
+        (o + e).each_line { |l| @log.puts "bake0: #{l}" } if r == "run1"
+        out
+      end
+      unless @allow.include?("time") || @allow.include?("random")
+        consts.each_index do |i|
+          next if %w[marshal frozen].all? { |x| same_file?(runs, "#{i}.#{x}") }
+          raise Error, "stage 0 gave two values for #{consts[i].name} in two runs; " \
+                       "the value depends on something that is not an input"
+        end
+      end
+      oracle(dir, consts, runs[0])
+      FileUtils.mkdir_p(File.dirname(cache))
+      FileUtils.rm_rf(cache)
+      FileUtils.cp_r(runs[0], cache)
+    end
+
+    def load_value(dir, i, name)
+      Marshal.load(File.binread(File.join(dir, "#{i}.marshal")))
+    rescue ArgumentError, TypeError => e
+      raise Error, "#{name}: the value has no Ruby literal (#{e.message}); M0 bakes nil, true, false, " \
+                   "Integer, Float, String, Symbol, Array, Hash and Range"
+    end
+
+    def same_file?(dirs, name) = dirs.map { |d| File.binread(File.join(d, name)) }.uniq.size == 1
+
+    # T6: compare the values of stage 0 under spinel with CRuby's.
+    def oracle(dir, consts, spinel_out)
+      out = File.join(dir, "cruby")
+      FileUtils.rm_rf(out)
+      FileUtils.mkdir_p(out)
+      _o, e, st = Open3.capture3(@ruby, "--enable-frozen-string-literal", File.join(dir, "bake0.rb"), out, chdir: @root)
+      raise Error, "stage 0 failed under CRuby: #{e.lines.first&.chomp}\n#{e}" unless st.success?
+      consts.each_index do |i|
+        a, b = [spinel_out, out].map { |d| load_value(d, i, consts[i].name) }
+        fa, fb = [spinel_out, out].map { |d| File.read(File.join(d, "#{i}.frozen")) }
+        next if a == b && fa == fb
+        what = a == b ? "frozen? flags #{fa} and #{fb}" : "values"
+        known = known_mismatch(consts[i].name)
+        msg = "oracle: #{consts[i].name}: spinel and CRuby give different #{what}"
+        raise Error, msg unless known
+        @log.puts "spinel-bake: #{msg} (known: #{known})"
+      end
+    end
+
+    # oracle_known.txt of the root: `Name<TAB>reason` lines.
+    def known_mismatch(name)
+      path = File.join(@root, "oracle_known.txt")
+      return nil unless File.file?(path)
+      File.readlines(path, chomp: true).map { |l| l.split("\t", 2) }.find { |n, _| n == name }&.last
+    end
+
+    def spinel_version
+      @spinel_version ||= capture(@spinel, "-v")[0].strip
+    end
+
+    def compile(src, out)
+      FileUtils.mkdir_p(File.dirname(out))
+      cmd = [@spinel, src, "-o", out]
+      cmd << "--int-overflow=#{@int_overflow}" if @int_overflow
+      o, e, st = Open3.capture3(*cmd)
+      raise Error, "spinel failed on #{src}:\n#{o}#{e}" unless st.success?
+      out
+    end
+
+    def capture(*cmd, chdir: Dir.pwd)
+      o, e, st = Open3.capture3(*cmd, chdir: chdir)
+      [o, e, st.exitstatus]
+    end
+
+    # T4: copy the tree and put the literals in place of the right sides.
+    def write_baked(consts, values)
+      FileUtils.rm_rf(baked_root)
+      copy_tree(@root, baked_root, ["build", ".git"])
+      consts.group_by(&:file).each do |file, cs|
+        src = File.binread(file)
+        cs.sort_by { |c| -c.node.value.location.start_offset }.each do |c|
+          v = c.node.value.location
+          value, frozen = values[c]
+          lit = Literal.new(frozen, c.name).emit(value, " " * c.node.location.start_column)
+          src[v.start_offset, v.length] = lit.b
+        end
+        File.binwrite(baked_path(file), src)
+      end
+    end
+
+    def copy_tree(from, to, skip_top)
+      work_rel = @work.start_with?("#{@root}/") ? rel(@work) : nil
+      Dir.glob("**/*", File::FNM_DOTMATCH, base: from).sort.each do |r|
+        next if r.end_with?("/.") || r == "."
+        top = r.split("/").first
+        next if skip_top.include?(top) || (work_rel && (r == work_rel || r.start_with?("#{work_rel}/")))
+        src = File.join(from, r)
+        next if File.directory?(src) || input?(r)
+        FileUtils.mkdir_p(File.dirname(File.join(to, r)))
+        FileUtils.cp(src, File.join(to, r))
+      end
+    end
+  end
+
+  # T4: a value as Ruby source, with the frozen? flags of stage 0.
+  class Literal
+    def initialize(frozen, name)
+      @flags = frozen.each_char
+      @name = name
+      @seen = {}.compare_by_identity
+    end
+
+    def emit(v, ind = "", key: false)
+      frozen = @flags.next == "1"
+      case v
+      when nil, true, false, Integer, Symbol then v.inspect
+      when Float then float(v)
+      when String
+        # A String key of a Hash is always a frozen copy.
+        return str(v) if key
+        once(v) unless frozen
+        frozen ? "#{str(v)}.freeze" : "+#{str(v)}"
+      when Array
+        once(v)
+        lit = list(v.map { |e| emit(e, "#{ind}  ") }, ind, "[", "]")
+        frozen ? "#{lit}.freeze" : lit
+      when Hash
+        once(v)
+        if v.default || v.default_proc || v.compare_by_identity?
+          raise Error, "#{@name}: a Hash with a default or compare_by_identity has no literal"
+        end
+        pairs = v.map { |k, x| "#{emit(k, "#{ind}  ", key: true)} => #{emit(x, "#{ind}  ")}" }
+        lit = list(pairs, ind, "{", "}")
+        frozen ? "#{lit}.freeze" : lit
+      when Range
+        ends = [v.begin, v.end].map { |e| e.nil? ? "" : e.is_a?(Float) ? float(e) : e.inspect }
+        "(#{ends[0]}#{v.exclude_end? ? '...' : '..'}#{ends[1]})"
+      else
+        raise Error, "#{@name}: a #{v.class} has no Ruby literal; M0 bakes nil, true, false, " \
+                     "Integer, Float, String, Symbol, Array, Hash and Range"
+      end
+    rescue StopIteration
+      raise Error, "#{@name}: the frozen? flags of stage 0 do not match the value"
+    end
+
+    private
+
+    def once(v)
+      if @seen[v]
+        raise Error, "#{@name}: the value shares an object or has a cycle; M0 cannot write it as a literal"
+      end
+      @seen[v] = true
+    end
+
+    def float(v)
+      return v.positive? ? "Float::INFINITY" : "-Float::INFINITY" if v.infinite?
+      return "Float::NAN" if v.nan?
+      v.inspect
+    end
+
+    def str(v)
+      return "#{v.inspect}.b" if v.encoding == Encoding::BINARY && !v.ascii_only?
+      v.inspect
+    end
+
+    def list(items, ind, open, close)
+      one = "#{open}#{items.join(', ')}#{close}"
+      return one if items.size <= 8 && one.size <= 72 && !one.include?("\n")
+      "#{open}\n#{items.map { |i| "#{ind}  #{i}" }.join(",\n")}\n#{ind}#{close}"
+    end
+  end
+end

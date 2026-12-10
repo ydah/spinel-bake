@@ -1,0 +1,3 @@
+[bake]
+inputs = []
+allow = ["ENV:SPINEL_BAKE_GREETING"]

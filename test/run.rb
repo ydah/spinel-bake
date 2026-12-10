@@ -1,0 +1,64 @@
+# frozen_string_literal: true
+
+# Runs the tests of spinel-bake. Usage: ruby test/run.rb [SPINEL]
+#
+# - test/bake/*.rb, test/bake_allow/*.rb: bake, compile both trees and
+#   compare (--check). The output of the baked binary, or the first line of
+#   the error of spinel-bake, must equal the .expected file.
+# - The cache (T8): a second bake of the same inputs does not run stage 0,
+#   and a change of an input runs it again.
+# - test/suggest/app.rb: the list of --suggest (T9), with no times.
+
+require "open3"
+require "fileutils"
+require "tmpdir"
+
+ROOT = File.expand_path("..", __dir__)
+TOOL = File.join(ROOT, "bin/spinel-bake")
+SPINEL = File.expand_path(ARGV[0] || ENV["SPINEL"] || "spinel")
+WORK = Dir.mktmpdir("spinel-bake-test")
+ENV["SPINEL_BAKE_GREETING"] = "hello"
+$fail = 0
+$pass = 0
+
+def bake(*args)
+  o, e, st = Open3.capture3(RbConfig.ruby, TOOL, "--spinel", SPINEL, *args)
+  [o, e, st.success?]
+end
+
+def check(name, got, want)
+  if got == want
+    $pass += 1
+    puts "ok   #{name}"
+  else
+    $fail += 1
+    puts "FAIL #{name}\n--- want\n#{want}--- got\n#{got}"
+  end
+end
+
+Dir[File.join(ROOT, "test/{bake,bake_allow}/*.rb")].sort.each do |t|
+  name = t.delete_prefix("#{ROOT}/")
+  o, e, ok = bake("-o", File.join(WORK, File.basename(t, ".rb")), "--check", t)
+  got = ok ? o : "#{e.lines.find { |l| l.start_with?('spinel-bake: ') && !l.start_with?('spinel-bake: baked ') }}"
+  check(name, got, File.read(t.sub(/\.rb\z/, ".expected")))
+end
+
+# T8: the cache.
+Dir.mktmpdir do |dir|
+  FileUtils.cp_r(File.join(ROOT, "test/bake/."), dir)
+  work = File.join(dir, "build/bake")
+  runs = 3.times.map do |i|
+    File.write(File.join(dir, "data/kana.tsv"), "ta\tタ\n", mode: "a") if i == 2
+    bake("-o", work, File.join(dir, "kana.rb"))[1].include?("stage 0: cached")
+  end
+  check("cache: miss, hit, miss after an input change", runs.inspect + "\n", "[false, true, false]\n")
+end
+
+# T9: --suggest.
+o, e, = bake("-o", File.join(WORK, "suggest"), "--suggest", File.join(ROOT, "test/suggest/app.rb"))
+got = (o + e).gsub(/^ +(?:[\d.]+ ms|-) +/, "  ")
+check("suggest", got, File.read(File.join(ROOT, "test/suggest/app.expected")))
+
+FileUtils.rm_rf(WORK)
+puts "#{$pass} passed, #{$fail} failed"
+exit($fail.zero?)

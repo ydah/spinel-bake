@@ -1,0 +1,1 @@
+spinel-bake: lib/err_env.rb:3: ErrEnv::HOME reads ENV at build time; allow it in [bake] allow of spin.toml, or do not bake it

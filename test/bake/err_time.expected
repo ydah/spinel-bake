@@ -1,0 +1,1 @@
+spinel-bake: lib/err_time.rb:3: ErrTime::STAMP reads Time.now at build time; allow it in [bake] allow of spin.toml, or do not bake it

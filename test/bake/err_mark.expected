@@ -1,0 +1,1 @@
+spinel-bake: lib/err_mark.rb:3: `# spinel: bake` must come right before a constant assignment

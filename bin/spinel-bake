@@ -1,0 +1,35 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Usage: spinel-bake [options] ENTRY.rb [-- ARGS]
+require "optparse"
+require_relative "../lib/spinel_bake"
+
+opts = {}
+mode = :bake
+parser = OptionParser.new do |o|
+  o.banner = "Usage: spinel-bake [options] ENTRY.rb [-- ARGS]"
+  o.on("-o DIR", "work directory; the baked tree goes to DIR/baked (default ROOT/build/bake)") { |v| opts[:work] = v }
+  o.on("--spinel CMD", "the spinel command (default $SPINEL, then spinel)") { |v| opts[:spinel] = v }
+  o.on("--ruby CMD", "the CRuby of the oracle (default the ruby that runs this)") { |v| opts[:ruby] = v }
+  o.on("--int-overflow MODE", "pass --int-overflow=MODE to spinel") { |v| opts[:int_overflow] = v }
+  o.on("--check", "also compile both trees, run them with ARGS and compare (T5)") { mode = :check }
+  o.on("--suggest", "time the constants of one run and list the candidates (T9)") { mode = :suggest }
+end
+args = parser.parse(ARGV)
+entry = args.shift or abort(parser.help)
+args.shift if args.first == "--"
+
+begin
+  pr = SpinelBake::Project.new(entry, **opts)
+  case mode
+  when :suggest
+    print pr.suggest(args)
+  else
+    consts = pr.bake
+    $stderr.puts "spinel-bake: baked #{consts.map(&:name).join(', ')} into #{File.join(pr.work, 'baked')}"
+    print pr.check(args) if mode == :check
+  end
+rescue SpinelBake::Error => e
+  abort "spinel-bake: #{e.message}"
+end

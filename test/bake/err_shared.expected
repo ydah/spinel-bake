@@ -1,0 +1,1 @@
+spinel-bake: ErrShared::PAIR: the value shares an object or has a cycle; M0 cannot write it as a literal
