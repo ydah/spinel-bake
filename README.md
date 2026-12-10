@@ -81,9 +81,11 @@ shared or cyclic parts. M0 stops on them. Method 1 bakes them.
 | M0 | T7 measurements | done: [bench/bake/m0.md](bench/bake/m0.md) |
 | M1 | T8 cache by the inputs | done |
 | M1 | T9 `--suggest` | done |
-| core PR 2 | A1-A10, A12 method 1 in the compiler | done on the branch, see below |
+| core PR 2 | A1-A5, A7-A10, A12 method 1 in the compiler | done on the branch (A9.3 `spin` not done), see below |
+| core PR 2 | A6 Marshal reader into `ct_value` | not done: the kind comes from inference (A7) instead |
 | core PR 2 | A11 `spinel bake --suggest` | not done: stays in this tool |
-| core PR 3, 4 | B1-B7 method 2 (static objects) | not done, see below |
+| core PR 3, 4 | B1-B6 method 2 (static objects) | not done; B6 also needs a board |
+| core PR 4 | B7 measure the load of a big Hash | done: [bench/bake/m0.md](bench/bake/m0.md) |
 
 The measurements in short (Apple M4 Pro): a small table (10000 entries)
 starts in 5.7 to 6.1 ms as literals and 6.8 to 8.6 ms with method 1,
@@ -101,12 +103,11 @@ replaces `getenv`, `time`, `clock_gettime`, `getcwd`, `open` and `fopen`
 with checks (`--bake-allow`, `--bake-input`), and refuses `ARGV` and `$0`.
 `--bake-verify` runs stage 0 twice. The results are cached by the C of
 stage 0, the inputs, the compiler and the options. `make bake-test` runs
-15 checks (`test/bake`); the C of 703 tests of the corpus (every 20th) is
+16 checks (`test/bake`); the C of 703 tests of the corpus (every 20th) is
 the same as on the pin. See `docs/bake.md` there.
 
 Not done there: A6 (a Marshal reader into `ct_value`; the kind comes from
-the right side's inference instead, A7), the 32-bit check of
-`--target=wasm32-wasi` (A10.2), `spin` reading `[bake]` of `spin.toml`
+the right side's inference instead, A7), `spin` reading `[bake]` of `spin.toml`
 (A9.3), A11, and method 2 (B1-B7). B6 needs a board.
 
 ## Build
