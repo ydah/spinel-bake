@@ -81,34 +81,49 @@ shared or cyclic parts. M0 stops on them. Method 1 bakes them.
 | M0 | T7 measurements | done: [bench/bake/m0.md](bench/bake/m0.md) |
 | M1 | T8 cache by the inputs | done |
 | M1 | T9 `--suggest` | done |
-| core PR 2 | A1-A5, A7-A10, A12 method 1 in the compiler | done on the branch (A9.3 `spin` not done), see below |
-| core PR 2 | A6 Marshal reader into `ct_value` | not done: the kind comes from inference (A7) instead |
-| core PR 2 | A11 `spinel bake --suggest` | not done: stays in this tool |
-| core PR 3, 4 | B1-B6 method 2 (static objects) | not done; B6 also needs a board |
-| core PR 4 | B7 measure the load of a big Hash | done: [bench/bake/m0.md](bench/bake/m0.md) |
+| core PR 2 | A1-A5, A8, A10, A12 method 1 in the compiler | done on the branch |
+| core PR 2 | A6 Marshal bytes read back into `Mv` (links, cycles, Float, Bignum, Range, objects, frozen flags) | done |
+| core PR 2 | A7 the constant's kind from the value | partial: the kind comes from the right side's inference; the value is checked against it (B4) but does not set it |
+| core PR 2 | A9 inputs in the cache and in `spin build` (`[bake]` of `spin.toml`) | done |
+| core PR 2 | A11 `spinel bake --suggest` | done |
+| core PR 3 | B1-B3 a constant's frozen Array literal as a static object | done |
+| core PR 4 | B4 a deeply frozen baked Array as a static object | done |
+| core PR 4 | B5 measure, `--bake-mode=marshal\|static\|auto` | done: `auto` takes static whenever it can |
+| core PR 4 | B6 a board build | blocked: no board and no newlib toolchain; the host part (section map) is done |
+| core PR 4 | B7 a big Hash | done: built straight from its pairs; a static index is the next design |
 
-The measurements in short (Apple M4 Pro): a small table (10000 entries)
-starts in 5.7 to 6.1 ms as literals and 6.8 to 8.6 ms with method 1,
-against 8.0 to 9.6 ms; but the literal of a dictionary of 100000 words took
-23.5 minutes to compile, and method 1 loads a big Hash slower than the
-original reads its text (58 ms against 21 ms at 100000 words), because
-`Marshal.load` builds a general Hash first.
+The measurements in short (Apple M4 Pro, [bench/bake/m0.md](bench/bake/m0.md)):
 
-### Method 1 in the compiler
+- The literal of a dictionary of 100000 words took 23.5 minutes to compile.
+  The core writes data, not literals: 4 to 7 s.
+- A dictionary of 100000 words starts in 10.9 ms baked, against 20.1 ms
+  reading its text (60.0 ms with a plain `Marshal.load`).
+- A table of 1000000 rows starts in 21 ms as a static object, against
+  189 ms with `Marshal.load`, and takes 17 MiB of memory against 107 MiB.
+
+### In the compiler
 
 Branch `build-time-init` of ydah/spinel, at the pin above. `spinel app.rb
 --bake-input='data/*'` builds stage 0 with the compiler itself
-(`--bake-stage0`), runs it, and writes the Marshal bytes into the C. Stage 0
+(`--bake-stage0`), runs it, and writes the value into the C. Stage 0
 replaces `getenv`, `time`, `clock_gettime`, `getcwd`, `open` and `fopen`
 with checks (`--bake-allow`, `--bake-input`), and refuses `ARGV` and `$0`.
 `--bake-verify` runs stage 0 twice. The results are cached by the C of
-stage 0, the inputs, the compiler and the options. `make bake-test` runs
-16 checks (`test/bake`); the C of 703 tests of the corpus (every 20th) is
-the same as on the pin. See `docs/bake.md` there.
+stage 0, the inputs, the compiler and the options. The compiler reads the
+Marshal bytes back and writes a frozen Array as a static object, a Hash of
+Strings to Integers from its pairs, and anything else as Marshal bytes
+loaded at startup. `spinel bake --suggest` lists the constants worth a mark.
+`spin build` reads `[bake]` of `spin.toml`.
 
-Not done there: A6 (a Marshal reader into `ct_value`; the kind comes from
-the right side's inference instead, A7), `spin` reading `[bake]` of `spin.toml`
-(A9.3), A11, and method 2 (B1-B7). B6 needs a board.
+`make bake-test` runs 26 checks (`test/bake`). The C of 1538 tests of the
+corpus (every 10th, and each that freezes an Array literal) is the same as
+on the pin but for the 12 that write a static Array (B3); those 12 and
+`test/static_frozen_array_const.rb` pass with and without
+`SPINEL_GC_VERIFY=1 SPINEL_GC_STRESS=2`. See `docs/bake.md` and
+`docs/internals/bake.md` there.
+
+With `--suggest` in the compiler, this tool is now the prototype only:
+its tests stay, and its changes stop.
 
 ## Build
 

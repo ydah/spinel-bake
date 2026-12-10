@@ -2,8 +2,8 @@
 
 # Measures the examples: the build time, the binary size and the startup
 # time of the original source, the baked tree of spinel-bake (M0, Ruby
-# literals), and, with SPINEL_CORE, the build of method 1 (`# spinel: bake`
-# in the compiler, branch build-time-init of the fork).
+# literals), and, with SPINEL_CORE, the build of the core (`# spinel: bake`
+# in the compiler, branch build-time-init of the fork, --bake-mode=auto).
 #
 # Usage: ruby bench/bake/measure.rb SPINEL [SPINEL_CORE]
 # Env: WORDS (default "10000 100000 1000000"), LITERAL_MAX (default 10000:
@@ -64,9 +64,9 @@ cases.each do |ex, words|
   next unless CORE
   env = { "SPINEL_CACHE_DIR" => File.join(WORK, "cache") }
   b = timed(env, CORE, File.join(src, "app.rb"), "-o", "#{out}/m1", "--bake-input=data/*")
-  rows << row(name, "method 1", b, "#{out}/m1", "/")
+  rows << row(name, "core", b, "#{out}/m1", "/")
   b = timed(env, CORE, File.join(src, "app.rb"), "-o", "#{out}/m1", "--bake-input=data/*")
-  rows << row(name, "method 1, cached", b, "#{out}/m1", "/")
+  rows << row(name, "core, cached", b, "#{out}/m1", "/")
 end
 FileUtils.rm_rf(WORK)
 puts "| Example | Build | Build time (s) | Binary (KiB) | Startup, median of #{RUNS} (ms) |"
