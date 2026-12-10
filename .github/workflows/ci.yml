@@ -1,0 +1,44 @@
+name: CI
+
+# pinned: the tests on the spinel of SPINEL_COMMIT. A failure is ours.
+# spinel-master: the same tests on the master of spinel, weekly and by
+# hand. A failure there names a change of spinel to look at
+# (docs/development.md); it does not fail the run.
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pinned:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+      - name: Build spinel at SPINEL_COMMIT
+        run: make deps MAKEFLAGS=-j$(getconf _NPROCESSORS_ONLN)
+      - name: make test
+        run: make test
+
+  spinel-master:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+      - name: Build spinel master and test
+        run: make check-spinel-master MAKEFLAGS=-j$(getconf _NPROCESSORS_ONLN)
