@@ -43,6 +43,10 @@ Only the command line: `spinel FILE -o OUT`, `--int-overflow=MODE` and
 
 ## When a change of spinel breaks a check
 
+First look in [spinel-workarounds.md](spinel-workarounds.md): a change of
+spinel may fix a listed problem, and its workaround can then go. Add an
+entry there for each new workaround.
+
 | Symptom | Cause | What to do |
 |---|---|---|
 | `stage 0 failed` with a NoMethodError or a compile error in `bake0.rb` | spinel no longer compiles a method stage 0 uses (`Marshal.dump`, `File.binwrite`, `is_a?`, `frozen?`) | Reduce `build/bake/bake0/bake0.rb` and report it to spinel. Change the template `FROZEN_WALK` or the dump lines of `lib/spinel_bake.rb` meanwhile |

@@ -136,6 +136,9 @@ make test
 make bench   # SPINEL_CORE=path/to/spinel of the branch adds method 1
 ```
 
+[docs/spinel-workarounds.md](docs/spinel-workarounds.md) lists where this
+work goes around a problem of Spinel.
+
 See [docs/development.md](docs/development.md) for the pin, the weekly
 check against the master of spinel, and what to do when spinel breaks it.
 
