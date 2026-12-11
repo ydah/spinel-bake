@@ -83,7 +83,7 @@ shared or cyclic parts. M0 stops on them. Method 1 bakes them.
 | M1 | T9 `--suggest` | done |
 | core PR 2 | A1-A5, A8, A10, A12 method 1 in the compiler | done on the branch |
 | core PR 2 | A6 Marshal bytes read back into `Mv` (links, cycles, Float, Bignum, Range, objects, frozen flags) | done |
-| core PR 2 | A7 the constant's kind from the value | partial: the kind comes from the right side's inference; the value is checked against it (B4) but does not set it |
+| core PR 2 | A7 the constant's kind from the value | done: the analysis types the constant from the baked value (`--emit-types` shows it); another assignment that widens it stops the build |
 | core PR 2 | A9 inputs in the cache and in `spin build` (`[bake]` of `spin.toml`) | done |
 | core PR 2 | A11 `spinel bake --suggest` | done |
 | core PR 3 | B1-B3 a constant's frozen Array literal as a static object | done |
@@ -110,15 +110,16 @@ replaces `getenv`, `time`, `clock_gettime`, `getcwd`, `open` and `fopen`
 with checks (`--bake-allow`, `--bake-input`), and refuses `ARGV` and `$0`.
 `--bake-verify` runs stage 0 twice. The results are cached by the C of
 stage 0, the inputs, the compiler and the options. The compiler reads the
-Marshal bytes back and writes a frozen Array as a static object, a Hash of
+Marshal bytes back, types the constant from the value, and writes a frozen Array as a static object, a Hash of
 Strings to Integers from its pairs, and anything else as Marshal bytes
 loaded at startup. `spinel bake --suggest` lists the constants worth a mark.
 `spin build` reads `[bake]` of `spin.toml`.
 
-`make bake-test` runs 26 checks (`test/bake`). The C of 1538 tests of the
+`make bake-test` runs 29 checks (`test/bake`). The C of 1538 tests of the
 corpus (every 10th, and each that freezes an Array literal) is the same as
-on the pin but for the 12 that write a static Array (B3); those 12 and
-`test/static_frozen_array_const.rb` pass with and without
+on the pin but for the 12 that write a static Array (B3) and 6 that differ
+only by a path; those 12, `test/static_frozen_array_const.rb` and
+`test/bake_value_kind.rb` pass with and without
 `SPINEL_GC_VERIFY=1 SPINEL_GC_STRESS=2`. See `docs/bake.md` and
 `docs/internals/bake.md` there.
 
