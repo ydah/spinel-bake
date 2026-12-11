@@ -5,17 +5,17 @@ This file lists each place where spinel-bake, or the core branch
 should fix. Add an entry when you add a workaround, and change its status
 when Spinel fixes it. Nothing here has been reported upstream.
 
-The pin is c37cf0644 (`SPINEL_COMMIT`). Each reproducer was run again on
-2026-12-11 with the core branch's `spinel` (the pin and the bake changes,
-which do not touch what the reproducers use) and with a build of Spinel at
-9c5bbbc5e. The reproducers are in the entries; run them from any directory.
+The pin is 08c8b1274 (`SPINEL_COMMIT`, PR #14755). Each reproducer was run
+again on 2026-12-12 with a clean build of the pin and with the core
+branch's `spinel` (the pin merged, and the bake changes). The reproducers
+are in the entries; run them from any directory.
 
 `oracle_known.txt` (the list of values where Spinel and CRuby may differ,
 README) has no entries: the oracle found no difference so far.
 
 ## W1 A big Hash literal takes minutes to compile
 
-- Seen at: c37cf0644 (M0, `bench/bake/m0.md`); still at 9c5bbbc5e.
+- Seen at: c37cf0644 (M0, `bench/bake/m0.md`); still at 08c8b1274.
 - Symptom: the C of a Hash literal is one function that builds every pair,
   and clang -O2 takes time quadratic in its size. A literal of 100000 words
   (2.4 MB) took 23.5 minutes (`cc_compile` 1410 s).
@@ -28,7 +28,9 @@ README) has no entries: the oracle found no difference so far.
   done
   ```
 
-  Rechecked: 1.1 s, 5.8 s, 27.7 s (`cc_compile` 26.3 s at 40000).
+  At 9c5bbbc5e: 1.1 s, 5.8 s, 27.7 s (`cc_compile` 26.3 s at 40000). At
+  08c8b1274: 1.3 s at 5000 and 13.3 s at 20000 (`cc_compile` 11.0 s; the
+  machine had a load average of 56).
 - What we do instead: the core does not write a baked value as a literal.
   It writes `static const` data (the Marshal bytes, a static Array, the
   keys and values of a Hash of Strings to Integers), which clang reads in
@@ -42,7 +44,7 @@ README) has no entries: the oracle found no difference so far.
 
 ## W2 Marshal.load answers only general Arrays and Hashes
 
-- Seen at: c37cf0644; still at 9c5bbbc5e.
+- Seen at: c37cf0644; still at 08c8b1274.
 - Symptom: whatever the bytes hold, `Marshal.load` answers a poly Array or
   Hash. A constant of a typed kind needs a copy after the load: a baked
   dictionary of 100000 words started in 60 ms against 20 ms for parsing
@@ -95,7 +97,7 @@ README) has no entries: the oracle found no difference so far.
 
 ## W4 --emit-types writes no record for a constant assigned an object
 
-- Seen at: c37cf0644; still at 9c5bbbc5e.
+- Seen at: c37cf0644 and 9c5bbbc5e.
 - Symptom: `P1 = Pt.new(1)` has no `ConstantWriteNode` record, while
   `N1 = 1` has one. The reads of `P1` have their type.
 - Reproducer:
@@ -103,19 +105,20 @@ README) has no entries: the oracle found no difference so far.
   ```sh
   printf 'class Pt\n  def initialize(x) = @x = x\nend\nP1 = Pt.new(1)\nN1 = 1\np P1.class, N1\n' > emit.rb
   spinel --emit-types emit.rb -o emit.json
-  grep '"ConstantWriteNode"' emit.json   # only N1
+  grep '"ConstantWriteNode"' emit.json   # only N1 before 08c8b1274
   ```
 
-- What we do instead: `make bake-test` checks the type of a baked object
+- What we did instead: `make bake-test` checked the type of a baked object
   constant on its read (`tools/bake_check.sh` of the branch, the A7 check:
-  `ConstantPathNode` `POINT`).
+  `ConstantPathNode` `POINT`). It now checks the write, as for the others.
 - What Spinel should change: give the write node of an object constant its
   settled type, so `build_types_json` (`src/codegen.c`) does not skip it.
-- Status: open.
+- Status: fixed upstream in 08c8b1274 (PR #14755); workaround removed in
+  baaa73765 of `build-time-init`.
 
 ## W5 An Integer that overflows raises by default where CRuby promotes
 
-- Seen at: c37cf0644; still at 9c5bbbc5e. Documented behaviour of the
+- Seen at: c37cf0644; still at 08c8b1274. Documented behaviour of the
   default `--int-overflow` mode.
 - Symptom: `(1..30).reduce(:*)` raises `integer overflow in * (RangeError)`.
   Stage 0 is compiled by Spinel with the build's mode, so a baked constant
@@ -138,7 +141,7 @@ README) has no entries: the oracle found no difference so far.
 
 ## W6 An object Array is narrowed only after the fixpoint
 
-- Seen at: c37cf0644 (A7 on the branch).
+- Seen at: c37cf0644 (A7 on the branch); still at 08c8b1274.
 - Symptom: the kind of an Array of one class of the program
   (`TY_OBJ_ARRAY`) is made only by the pass `narrow_object_arrays`, after
   the fixpoint, from the writes' right sides. Inference cannot be handed
@@ -155,7 +158,8 @@ README) has no entries: the oracle found no difference so far.
 
 ## W7 A static object's GC header cannot be read-only
 
-- Seen at: c37cf0644 (B1-B2 on the branch, `docs/internals/bake.md`).
+- Seen at: c37cf0644 (B1-B2 on the branch, `docs/internals/bake.md`);
+  still at 08c8b1274 (the mark still writes `h->marked`).
 - Symptom: a major GC writes the header of every object it marks, also of
   an object that is old, pinned and frozen.
 - Reproducer: `make bake-test` of the branch, then `nm -m` on a program
@@ -172,7 +176,7 @@ README) has no entries: the oracle found no difference so far.
 
 ## W8 A value the compiler's Marshal reader cannot read keeps the inferred kind
 
-- Seen at: c37cf0644 (A6 and A7 on the branch).
+- Seen at: c37cf0644 (A6 and A7 on the branch); still at 08c8b1274.
 - Symptom: the reader of the core (`src/bake_marshal.c`) does not read a
   Hash with a default value or a Struct. For such a value, A7 cannot take
   the kind from the value.
