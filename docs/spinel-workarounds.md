@@ -91,9 +91,7 @@ README) has no entries: the oracle found no difference so far.
 - What Spinel should change: dump and load typed-container instance
   variables in the per-class Marshal dispatcher (the Marshal codegen of
   `src/codegen.c`).
-- Status: open for Hash instance variables. The bake row of
-  `docs/limitations.md` of the branch is too broad now: an Array of
-  Integers bakes.
+- Status: open for Hash instance variables.
 
 ## W4 --emit-types writes no record for a constant assigned an object
 
