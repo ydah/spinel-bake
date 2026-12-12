@@ -21,4 +21,6 @@ module Values
   NEST = { "a" => [1, 2], "b" => [3] }.freeze
   # spinel: bake
   RANGE = (1..10)
+  # spinel: bake
+  ODD = [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0].freeze
 end

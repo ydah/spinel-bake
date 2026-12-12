@@ -390,7 +390,8 @@ module SpinelBake
       _o, e, st = Open3.capture3(@ruby, "--enable-frozen-string-literal", File.join(dir, "bake0.rb"), out, chdir: @root)
       raise Error, "stage 0 failed under CRuby: #{e.lines.first&.chomp}\n#{e}" unless st.success?
       consts.each_index do |i|
-        a, b = [spinel_out, out].map { |d| load_value(d, i, consts[i].name) }
+        # The dumps of CRuby compare, as == does not: NaN, and 0.0 and -0.0.
+        a, b = [spinel_out, out].map { |d| Marshal.dump(load_value(d, i, consts[i].name)) }
         fa, fb = [spinel_out, out].map { |d| File.read(File.join(d, "#{i}.frozen")) }
         next if a == b && fa == fb
         what = a == b ? "frozen? flags #{fa} and #{fb}" : "values"
