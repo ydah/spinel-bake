@@ -208,14 +208,16 @@ module SpinelBake
       end
     end
 
-    # The constant assignments of `file` outside methods and blocks.
+    # The constant assignments of `file` outside methods, blocks and
+    # singleton classes, but those under a path such as `self::`, which has
+    # no name before it runs.
     def top_consts(file, node = tree(file).value, nest = [], out = [])
       case node
       when Prism::ModuleNode, Prism::ClassNode
         nest += [node.constant_path.full_name]
         top_consts(file, node.body, nest, out) if node.body
         return out
-      when Prism::DefNode, Prism::BlockNode, Prism::LambdaNode
+      when Prism::DefNode, Prism::BlockNode, Prism::LambdaNode, Prism::SingletonClassNode
         return out
       when Prism::ConstantWriteNode
         out << Const.new((nest + [node.name.to_s]).join("::"), file, node)
@@ -223,6 +225,8 @@ module SpinelBake
         out << Const.new((nest + [node.target.full_name]).join("::"), file, node)
       end
       node.compact_child_nodes.each { |c| top_consts(file, c, nest, out) }
+      out
+    rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
       out
     end
 
