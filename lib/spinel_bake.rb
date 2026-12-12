@@ -436,10 +436,19 @@ module SpinelBake
           v = c.node.value.location
           value, frozen = values[c]
           lit = Literal.new(frozen, c.name).emit(value, " " * c.node.location.start_column)
+          # The body of a heredoc comes after the line of the value: it goes too.
+          tail = heredoc_end(c.node.value)
+          src[src.index("\n", v.end_offset) + 1...tail] = "" if tail > v.end_offset
           src[v.start_offset, v.length] = lit.b
         end
         File.binwrite(baked_path(file), src)
       end
+    end
+
+    def heredoc_end(node)
+      ends = [0]
+      walk(node) { |n| ends << n.closing_loc.end_offset if n.respond_to?(:heredoc?) && n.heredoc? }
+      ends.max
     end
 
     def copy_tree(from, to, skip_top)

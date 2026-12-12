@@ -21,4 +21,9 @@ module Values
   NEST = { "a" => [1, 2], "b" => [3] }.freeze
   # spinel: bake
   RANGE = (1..10)
+  # spinel: bake
+  LINES = <<~T.split.map(&:upcase).freeze
+    alpha beta
+    gamma
+  T
 end
