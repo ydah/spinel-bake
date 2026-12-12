@@ -51,7 +51,7 @@ module SpinelBake
     sec = File.read(path)[/^\[bake\]\s*\n(.*?)(?=^\[|\z)/m, 1] or return cfg
     cfg.each_key do |key|
       list = sec[/^\s*#{key}\s*=\s*\[(.*?)\]/m, 1] or next
-      cfg[key] = list.scan(/"([^"]*)"/).flatten
+      cfg[key] = list.scan(/"([^"]*)"|'([^']*)'/).flatten.compact
     end
     cfg
   end
