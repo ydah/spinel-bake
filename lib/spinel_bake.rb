@@ -199,8 +199,12 @@ module SpinelBake
     # T1: the constants of `file` with the mark on the line before.
     def marked_consts(file)
       res = tree(file)
-      lines = res.comments.select { |c| c.location.slice.strip.match?(MARK) }.map { |c| c.location.start_line }
-      return [] if lines.empty?
+      marks = res.comments.select { |c| c.location.slice.strip.match?(MARK) }
+      return [] if marks.empty?
+      if (t = marks.find(&:trailing?))
+        raise Error, "#{rel(file)}:#{t.location.start_line}: `# spinel: bake` must be on a line of its own"
+      end
+      lines = marks.map { |c| c.location.start_line }
       by_line = top_consts(file).to_h { |c| [c.node.location.start_line, c] }
       lines.map do |l|
         by_line[l + 1] or
