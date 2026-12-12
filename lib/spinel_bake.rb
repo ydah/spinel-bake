@@ -335,6 +335,12 @@ module SpinelBake
         run_stage0(dir, consts, cache)
       end
       consts.each_with_index.to_h do |c, i|
+        # ponytail: finds the root in the bytes only, not the home or another
+        # path of the build machine.
+        if File.binread(File.join(cache, "#{i}.marshal")).include?(@root)
+          raise Error, "#{c.name}: the value holds the path of the project on the build machine; " \
+                       "compute the path at run time, or do not bake it"
+        end
         [c, [load_value(cache, i, c.name), File.read(File.join(cache, "#{i}.frozen"))]]
       end
     end
