@@ -17,9 +17,10 @@ module SpinelBake
   MARK = /\A#\s*spinel:\s*bake\s*\z/
 
   # Calls that a file of definitions may make at the top level.
-  DEF_CALLS = %i[require require_relative attr_reader attr_writer attr_accessor
+  DEF_CALLS = %i[require require_relative attr attr_reader attr_writer attr_accessor
                  include extend prepend private public protected module_function
-                 private_constant public_constant].freeze
+                 private_constant public_constant alias_method define_method
+                 private_class_method public_class_method].freeze
 
   # Reads that make the value depend on the build machine (design, T3).
   ENV_CONSTS = { ENV: "ENV", ARGV: "ARGV", Random: "Random" }.freeze
