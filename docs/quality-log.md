@@ -10,7 +10,7 @@ Hashes, Strings, Floats, Bignums, Ranges, Symbols and objects of a small
 class), with parts shared, frozen or in a cycle. Each case is baked, its
 output is compared with CRuby's, and it runs a second time under
 `SPINEL_GC_VERIFY=1 SPINEL_GC_STRESS=2`. The fuzz printed each value with
-its identity (which parts are the same object) and its frozen flags. 126
+its identity (which parts are the same object) and its frozen flags. 156
 seeds ran.
 
 ## Fixed
@@ -41,7 +41,7 @@ docs/spinel-workarounds.md and went to the agent that fixes Spinel bugs.
 - W9: `[1].tap { |x| x << x }` emits C that does not compile. Bake fuzz,
   seed 21.
 - W10: a constant given a method's `["a", h]` with `h = {}` is refused.
-  Bake fuzz: 6 of 126 seeds.
+  Bake fuzz: 6 of 156 seeds.
 
 ## Left open
 
