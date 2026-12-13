@@ -291,7 +291,7 @@ module SpinelBake
           if rname == :ENV && %i[[] fetch key?].include?(n.name)
             arg = n.arguments&.arguments&.first
             ok[r] = true if arg.is_a?(Prism::StringNode) && @allow.include?("ENV:#{arg.unescaped}")
-          elsif rname == :Dir && %i[pwd getwd].include?(n.name)
+          elsif rname == :Dir && %i[pwd getwd home].include?(n.name)
             hits << [n, "Dir.#{n.name}"]
           elsif rname == :Time && n.name == :now
             hits << [n, "Time.now"] unless @allow.include?("time")

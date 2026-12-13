@@ -41,7 +41,7 @@ same feature inside the compiler (method 1) is on the branch
 1. Finds the marks with Prism. The file of a marked constant holds
    definitions only (`class`, `module`, `def`, constant writes, `require`,
    `attr_*`, ...); another statement stops it with its line.
-2. Refuses the values of the build machine: `ENV`, `ARGV`, `$0`, `Dir.pwd`,
+2. Refuses the values of the build machine: `ENV`, `ARGV`, `$0`, `Dir.pwd`, `Dir.home`,
    `Time.now`, `rand` and `Random` in the files that stage 0 loads. `[bake]
    allow = ["ENV:NAME", "time", "random"]` lets them through.
 3. Writes stage 0 (`build/bake/bake0/bake0.rb`): it loads the marked files

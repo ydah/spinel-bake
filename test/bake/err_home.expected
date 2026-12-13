@@ -1,0 +1,1 @@
+spinel-bake: lib/err_home.rb:3: ErrHome::DIR reads Dir.home at build time; allow it in [bake] allow of spin.toml, or do not bake it
