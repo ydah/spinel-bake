@@ -5,17 +5,18 @@ This file lists each place where spinel-bake, or the core branch
 should fix. Add an entry when you add a workaround, and change its status
 when Spinel fixes it. Nothing here has been reported upstream.
 
-The pin is 08c8b1274 (`SPINEL_COMMIT`, PR #14755). Each reproducer was run
-again on 2026-12-12 with a clean build of the pin and with the core
-branch's `spinel` (the pin merged, and the bake changes). The reproducers
-are in the entries; run them from any directory.
+The pin is fd01ed5fb (`SPINEL_COMMIT`, PR #15011). The reproducers of
+W1, W2, W3 and W5 were run again on 2026-12-13 with a clean build of the
+pin. Those of W6, W7 and W8 need the core branch, which is still on
+08c8b1274: they were last run on 2026-12-12. The reproducers are in the
+entries; run them from any directory.
 
 `oracle_known.txt` (the list of values where Spinel and CRuby may differ,
 README) has no entries: the oracle found no difference so far.
 
 ## W1 A big Hash literal takes minutes to compile
 
-- Seen at: c37cf0644 (M0, `bench/bake/m0.md`); still at 08c8b1274.
+- Seen at: c37cf0644 (M0, `bench/bake/m0.md`); still at fd01ed5fb.
 - Symptom: the C of a Hash literal is one function that builds every pair,
   and clang -O2 takes time quadratic in its size. A literal of 100000 words
   (2.4 MB) took 23.5 minutes (`cc_compile` 1410 s).
@@ -30,7 +31,10 @@ README) has no entries: the oracle found no difference so far.
 
   At 9c5bbbc5e: 1.1 s, 5.8 s, 27.7 s (`cc_compile` 26.3 s at 40000). At
   08c8b1274: 1.3 s at 5000 and 13.3 s at 20000 (`cc_compile` 11.0 s; the
-  machine had a load average of 56).
+  machine had a load average of 56). At fd01ed5fb against 08c8b1274, one
+  after the other with a load average of 57: 2.8 s against 8.7 s at 20000
+  (`cc_compile` 2.1 s against 7.6 s, in 12 parts). Faster, but still one
+  statement per element.
 - What we do instead: the core does not write a baked value as a literal.
   It writes `static const` data (the Marshal bytes, a static Array, the
   keys and values of a Hash of Strings to Integers), which clang reads in
@@ -44,7 +48,7 @@ README) has no entries: the oracle found no difference so far.
 
 ## W2 Marshal.load answers only general Arrays and Hashes
 
-- Seen at: c37cf0644; still at 08c8b1274.
+- Seen at: c37cf0644; still at fd01ed5fb.
 - Symptom: whatever the bytes hold, `Marshal.load` answers a poly Array or
   Hash. A constant of a typed kind needs a copy after the load: a baked
   dictionary of 100000 words started in 60 ms against 20 ms for parsing
@@ -71,6 +75,8 @@ README) has no entries: the oracle found no difference so far.
 
 - Seen at: c37cf0644 (`docs/limitations.md`, the Marshal row); still at
   9c5bbbc5e. An Array of Integers in an instance variable dumps now.
+  The reproducer prints `{"a" => 1}` at fd01ed5fb; the fixing commit was
+  not looked for.
 - Symptom: `no marshal_dump is defined for this object (TypeError)` where
   CRuby writes the object.
 - Reproducer:
@@ -93,7 +99,8 @@ README) has no entries: the oracle found no difference so far.
 - What Spinel should change: dump and load typed-container instance
   variables in the per-class Marshal dispatcher (the Marshal codegen of
   `src/codegen.c`).
-- Status: open for Hash instance variables.
+- Status: fixed upstream by fd01ed5fb. The branch, on 08c8b1274, still
+  refuses such a value; its tests do not use one.
 
 ## W4 --emit-types writes no record for a constant assigned an object
 
@@ -118,7 +125,7 @@ README) has no entries: the oracle found no difference so far.
 
 ## W5 An Integer that overflows raises by default where CRuby promotes
 
-- Seen at: c37cf0644; still at 08c8b1274. Documented behaviour of the
+- Seen at: c37cf0644; still at fd01ed5fb. Documented behaviour of the
   default `--int-overflow` mode.
 - Symptom: `(1..30).reduce(:*)` raises `integer overflow in * (RangeError)`.
   Stage 0 is compiled by Spinel with the build's mode, so a baked constant
