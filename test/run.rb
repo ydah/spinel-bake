@@ -2,9 +2,10 @@
 
 # Runs the tests of spinel-bake. Usage: ruby test/run.rb [SPINEL]
 #
-# - test/bake/*.rb, test/bake_allow/*.rb: bake, compile both trees and
-#   compare (--check). The output of the baked binary, or the first line of
-#   the error of spinel-bake, must equal the .expected file.
+# - test/bake/*.rb, test/bake_allow/*.rb, test/bake_out/app/*.rb: bake,
+#   compile both trees and compare (--check). The output of the baked
+#   binary, or the first line of the error of spinel-bake, must equal the
+#   .expected file.
 # - The cache (T8): a second bake of the same inputs does not run stage 0,
 #   and a change of an input runs it again.
 # - test/suggest/app.rb: the list of --suggest (T9), with no times.
@@ -36,7 +37,7 @@ def check(name, got, want)
   end
 end
 
-Dir[File.join(ROOT, "test/{bake,bake_allow}/*.rb")].sort.each do |t|
+Dir[File.join(ROOT, "test/{bake,bake_allow,bake_out/app}/*.rb")].sort.each do |t|
   name = t.delete_prefix("#{ROOT}/")
   o, e, ok = bake("-o", File.join(WORK, File.basename(t, ".rb")), "--check", t)
   got = ok ? o : "#{e.lines.find { |l| l.start_with?('spinel-bake: ') && !l.start_with?('spinel-bake: baked ') }}"
