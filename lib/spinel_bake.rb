@@ -487,7 +487,7 @@ module SpinelBake
         lit = list(pairs, ind, "{", "}")
         frozen ? "#{lit}.freeze" : lit
       when Range
-        ends = [v.begin, v.end].map { |e| e.nil? ? "" : e.is_a?(Float) ? float(e) : e.inspect }
+        ends = [v.begin, v.end].map { |e| e.is_a?(Float) ? float(e) : e.inspect }
         "(#{ends[0]}#{v.exclude_end? ? '...' : '..'}#{ends[1]})"
       else
         raise Error, "#{@name}: a #{v.class} has no Ruby literal; M0 bakes nil, true, false, " \
