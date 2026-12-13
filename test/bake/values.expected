@@ -16,3 +16,5 @@ true
 1..10
 10
 FrozenError
+:あ
+#<Encoding:UTF-8>
