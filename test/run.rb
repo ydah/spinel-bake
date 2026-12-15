@@ -8,6 +8,7 @@
 # - The cache (T8): a second bake of the same inputs does not run stage 0,
 #   and a change of an input runs it again.
 # - test/suggest/app.rb: the list of --suggest (T9), with no times.
+# - The errors of the command line.
 
 require "open3"
 require "fileutils"
@@ -58,6 +59,13 @@ end
 o, e, = bake("-o", File.join(WORK, "suggest"), "--suggest", File.join(ROOT, "test/suggest/app.rb"))
 got = (o + e).gsub(/^ +(?:[\d.]+ ms|-) +/, "  ")
 check("suggest", got, File.read(File.join(ROOT, "test/suggest/app.expected")))
+
+# The errors of the command line, with no backtrace.
+_, e, = bake("--bogus", File.join(ROOT, "test/bake/kana.rb"))
+check("an unknown option", e, "spinel-bake: invalid option: --bogus\n")
+_, e, = Open3.capture3(RbConfig.ruby, TOOL, "--spinel", "/nonexistent/spinel",
+                       "-o", File.join(WORK, "nospinel"), File.join(ROOT, "test/bake/kana.rb"))
+check("no spinel", e, "spinel-bake: No such file or directory - /nonexistent/spinel\n")
 
 FileUtils.rm_rf(WORK)
 puts "#{$pass} passed, #{$fail} failed"

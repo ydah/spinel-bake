@@ -17,4 +17,5 @@ true
 10
 FrozenError
 [nil..nil, ...3, 2..]
+["ALPHA", "BETA", "GAMMA"]
 [NaN, Infinity, -Infinity]
