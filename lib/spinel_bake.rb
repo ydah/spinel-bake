@@ -102,8 +102,9 @@ module SpinelBake
       runs = {
         "spinel, original" => [compile(@entry, File.join(@work, "orig")), @root],
         "spinel, baked" => [compile(baked_entry, File.join(@work, "app")), baked_root],
-        "CRuby, original" => [[@ruby, @entry], @root],
-        "CRuby, baked" => [[@ruby, baked_entry], baked_root]
+        # spinel freezes each String literal, as this flag does.
+        "CRuby, original" => [[@ruby, "--enable-frozen-string-literal", @entry], @root],
+        "CRuby, baked" => [[@ruby, "--enable-frozen-string-literal", baked_entry], baked_root]
       }
       outs = runs.transform_values { |(cmd, dir)| capture(*Array(cmd), *args, chdir: dir) }
       ref = outs["spinel, baked"]
