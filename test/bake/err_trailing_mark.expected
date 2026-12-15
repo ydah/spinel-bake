@@ -1,0 +1,1 @@
+spinel-bake: lib/err_trailing_mark.rb:2: `# spinel: bake` must be on a line of its own
