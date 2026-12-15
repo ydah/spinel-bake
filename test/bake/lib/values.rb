@@ -32,4 +32,5 @@ module Values
   HIDDEN = [7, 8].map { |x| x * 2 }.freeze
   private_constant :HIDDEN
   def self.hidden = HIDDEN
+  USYM = "\u3042".to_sym
 end

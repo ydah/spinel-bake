@@ -22,3 +22,4 @@ p Values::LIT.frozen?
 p Values::OPEN_RANGES
 p Values::LINES
 p Values::ODD
+p Values::USYM, Values::USYM.encoding
