@@ -451,7 +451,7 @@ module SpinelBake
     # T4: copy the tree and put the literals in place of the right sides.
     def write_baked(consts, values)
       FileUtils.rm_rf(baked_root)
-      copy_tree(@root, baked_root, ["build", ".git"])
+      copy_tree(@root, baked_root, ["build", ".git"], inputs: false)
       consts.group_by(&:file).each do |file, cs|
         src = File.binread(file)
         cs.sort_by { |c| -c.node.value.location.start_offset }.each do |c|
@@ -473,14 +473,14 @@ module SpinelBake
       ends.max
     end
 
-    def copy_tree(from, to, skip_top)
+    def copy_tree(from, to, skip_top, inputs: true)
       work_rel = @work.start_with?("#{@root}/") ? rel(@work) : nil
       Dir.glob("**/*", File::FNM_DOTMATCH, base: from).sort.each do |r|
         next if r.end_with?("/.") || r == "."
         top = r.split("/").first
         next if skip_top.include?(top) || (work_rel && (r == work_rel || r.start_with?("#{work_rel}/")))
         src = File.join(from, r)
-        next if File.directory?(src) || input?(r)
+        next if File.directory?(src) || (!inputs && input?(r))
         FileUtils.mkdir_p(File.dirname(File.join(to, r)))
         FileUtils.cp(src, File.join(to, r))
       end
