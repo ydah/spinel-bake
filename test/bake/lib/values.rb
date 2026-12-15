@@ -22,6 +22,7 @@ module Values
   # spinel: bake
   RANGE = (1..10)
   # spinel: bake
+  OPEN_RANGES = [Range.new(nil, nil), Range.new(nil, 3, true), Range.new(2, nil)].freeze
   LINES = <<~T.split.map(&:upcase).freeze
     alpha beta
     gamma
