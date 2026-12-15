@@ -3,7 +3,7 @@
 This file lists each place where spinel-bake, or the core branch
 `build-time-init` of ydah/spinel, goes around a problem that Spinel itself
 should fix. Add an entry when you add a workaround, and change its status
-when Spinel fixes it. Nothing here has been reported upstream.
+when Spinel fixes it. Only W10 has been sent upstream (as a fix PR).
 
 The pin is 08c8b1274 (`SPINEL_COMMIT`, PR #14755). Each reproducer was run
 again on 2026-12-12 with a clean build of the pin and with the core
@@ -93,7 +93,9 @@ README) has no entries: the oracle found no difference so far.
 - What Spinel should change: dump and load typed-container instance
   variables in the per-class Marshal dispatcher (the Marshal codegen of
   `src/codegen.c`).
-- Status: open for Hash instance variables.
+- Status: fixed upstream in `38b0260bef` (matz/spinel PR #14758, after
+  the pin): the reproducer prints `{"a" => 1}` there. The bake keeps the
+  workaround until the pin moves past it.
 
 ## W4 --emit-types writes no record for a constant assigned an object
 
@@ -189,6 +191,53 @@ README) has no entries: the oracle found no difference so far.
   read `}` (a Hash with a default) and `S` (a Struct) in
   `bake_marshal_read`.
 - Status: open.
+
+## W9 `tap` with a block that pushes the receiver into itself emits bad C
+
+- Seen at: 08c8b1274.
+- Symptom: the C does not compile: `passing 'sp_oint' to parameter of
+  incompatible type 'sp_int'` (an Integer Array push, lib/sp_array.h).
+  The same program without `tap` builds.
+- Reproducer:
+
+  ```sh
+  printf 'a = [1].tap { |x| x << x }\np a.size, a[1].equal?(a)\n' > tap.rb
+  spinel tap.rb -o tap        # C compilation failed; CRuby prints 2, true
+  ```
+
+- What we do instead: the bake test of a cyclic value builds it as
+  `a = [1]; a << a` (`def cycle`, `test/bake/lib/types.rb` of the branch,
+  ydah/spinel PR #3).
+- What Spinel should change: the block parameter of `tap` keeps the
+  receiver's Integer Array kind; a push of the receiver into itself should
+  widen it to the general Array, as the form without `tap` does (the tap
+  inlining in `src/analyze_infer.c`, the push in `src/codegen_call_array.c`).
+- Status: fixed upstream in `281d6e8960` (matz/spinel PR #14831, after
+  the pin): the reproducer prints `2` and `true` there. The test keeps
+  `a = [1]; a << a` until the pin moves past it.
+
+## W10 A constant given a method's `[str, hash]` is refused
+
+- Seen at: 08c8b1274.
+- Symptom: `a constant write given a Array, which no conversion keeps in its
+  sp_StrArray * slot`. Inline (`def m = ["a", {}]`) or into a local, the
+  same value builds.
+- Reproducer:
+
+  ```sh
+  printf 'def m\n  h = {}\n  ["a", h]\nend\nC = m\np C\n' > r.rb
+  spinel r.rb -o r            # refused; CRuby prints ["a", {}]
+  ```
+
+- What we do instead: nothing in the bake code; the bake fuzz (quality
+  log) skips the cases it hits, since stage 0 is the same program.
+- What Spinel should change: the constant slot is typed `sp_StrArray`
+  without the empty Hash local; the join of the constant's kind
+  (`infer_global_const_types`, `src/analyze_scope.c`) should see it.
+- Status: open upstream (it still fails at `ad36eaca95`); fix proposed in
+  ydah/spinel#19 and matz/spinel#15297, which run
+  `infer_global_const_types` again after the backstop types the empty
+  Hash local and the returns are computed again.
 
 ## Fixed on fork branches
 
