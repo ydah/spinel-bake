@@ -21,4 +21,15 @@ module Values
   NEST = { "a" => [1, 2], "b" => [3] }.freeze
   # spinel: bake
   RANGE = (1..10)
+  # spinel: bake
+  LIT = "lit"
+  OPEN_RANGES = [Range.new(nil, nil), Range.new(nil, 3, true), Range.new(2, nil)].freeze
+  LINES = <<~T.split.map(&:upcase).freeze
+    alpha beta
+    gamma
+  T
+  ODD = [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0].freeze
+  HIDDEN = [7, 8].map { |x| x * 2 }.freeze
+  private_constant :HIDDEN
+  def self.hidden = HIDDEN
 end

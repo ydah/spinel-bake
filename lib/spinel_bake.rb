@@ -17,13 +17,16 @@ module SpinelBake
   MARK = /\A#\s*spinel:\s*bake\s*\z/
 
   # Calls that a file of definitions may make at the top level.
-  DEF_CALLS = %i[require require_relative attr_reader attr_writer attr_accessor
+  DEF_CALLS = %i[require require_relative attr attr_reader attr_writer attr_accessor
                  include extend prepend private public protected module_function
-                 private_constant public_constant].freeze
+                 private_constant public_constant alias_method define_method
+                 private_class_method public_class_method].freeze
 
   # Reads that make the value depend on the build machine (design, T3).
   ENV_CONSTS = { ENV: "ENV", ARGV: "ARGV", Random: "Random" }.freeze
   ENV_GVARS = { "$0": "$0", "$PROGRAM_NAME": "$PROGRAM_NAME", "$*": "$*" }.freeze
+  # The reads that [bake] allow can let through.
+  ALLOWABLE = %w[ENV Time.now rand srand Random].freeze
 
   Const = Struct.new(:name, :file, :node)
 
@@ -51,7 +54,7 @@ module SpinelBake
     sec = File.read(path)[/^\[bake\]\s*\n(.*?)(?=^\[|\z)/m, 1] or return cfg
     cfg.each_key do |key|
       list = sec[/^\s*#{key}\s*=\s*\[(.*?)\]/m, 1] or next
-      cfg[key] = list.scan(/"([^"]*)"/).flatten
+      cfg[key] = list.scan(/"([^"]*)"|'([^']*)'/).flatten.compact
     end
     cfg
   end
@@ -103,8 +106,9 @@ module SpinelBake
       runs = {
         "spinel, original" => [compile(@entry, File.join(@work, "orig")), @root],
         "spinel, baked" => [compile(baked_entry, File.join(@work, "app")), baked_root],
-        "CRuby, original" => [[@ruby, @entry], @root],
-        "CRuby, baked" => [[@ruby, baked_entry], baked_root]
+        # spinel freezes each String literal, as this flag does.
+        "CRuby, original" => [[@ruby, "--enable-frozen-string-literal", @entry], @root],
+        "CRuby, baked" => [[@ruby, "--enable-frozen-string-literal", baked_entry], baked_root]
       }
       outs = runs.transform_values { |(cmd, dir)| capture(*Array(cmd), *args, chdir: dir) }
       ref = outs["spinel, baked"]
@@ -203,8 +207,12 @@ module SpinelBake
     # T1: the constants of `file` with the mark on the line before.
     def marked_consts(file)
       res = tree(file)
-      lines = res.comments.select { |c| c.location.slice.strip.match?(MARK) }.map { |c| c.location.start_line }
-      return [] if lines.empty?
+      marks = res.comments.select { |c| c.location.slice.strip.match?(MARK) }
+      return [] if marks.empty?
+      if (t = marks.find(&:trailing?))
+        raise Error, "#{rel(file)}:#{t.location.start_line}: `# spinel: bake` must be on a line of its own"
+      end
+      lines = marks.map { |c| c.location.start_line }
       by_line = top_consts(file).to_h { |c| [c.node.location.start_line, c] }
       lines.map do |l|
         by_line[l + 1] or
@@ -212,14 +220,16 @@ module SpinelBake
       end
     end
 
-    # The constant assignments of `file` outside methods and blocks.
+    # The constant assignments of `file` outside methods, blocks and
+    # singleton classes, but those under a path such as `self::`, which has
+    # no name before it runs.
     def top_consts(file, node = tree(file).value, nest = [], out = [])
       case node
       when Prism::ModuleNode, Prism::ClassNode
         nest += [node.constant_path.full_name]
         top_consts(file, node.body, nest, out) if node.body
         return out
-      when Prism::DefNode, Prism::BlockNode, Prism::LambdaNode
+      when Prism::DefNode, Prism::BlockNode, Prism::LambdaNode, Prism::SingletonClassNode
         return out
       when Prism::ConstantWriteNode
         out << Const.new((nest + [node.name.to_s]).join("::"), file, node)
@@ -227,6 +237,8 @@ module SpinelBake
         out << Const.new((nest + [node.target.full_name]).join("::"), file, node)
       end
       node.compact_child_nodes.each { |c| top_consts(file, c, nest, out) }
+      out
+    rescue Prism::ConstantPathNode::DynamicPartsInConstantPathError
       out
     end
 
@@ -277,8 +289,8 @@ module SpinelBake
               node.location.end_offset <= k.node.location.end_offset
           end
           who = c ? c.name : "a file of stage 0"
-          raise Error, "#{rel(file)}:#{node.location.start_line}: #{who} reads #{what} at build time; " \
-                       "allow it in [bake] allow of spin.toml, or do not bake it"
+          how = ALLOWABLE.include?(what) ? "allow it in [bake] allow of spin.toml, or do not bake it" : "do not bake it"
+          raise Error, "#{rel(file)}:#{node.location.start_line}: #{who} reads #{what} at build time; #{how}"
         end
       end
     end
@@ -295,7 +307,7 @@ module SpinelBake
           if rname == :ENV && %i[[] fetch key?].include?(n.name)
             arg = n.arguments&.arguments&.first
             ok[r] = true if arg.is_a?(Prism::StringNode) && @allow.include?("ENV:#{arg.unescaped}")
-          elsif rname == :Dir && %i[pwd getwd].include?(n.name)
+          elsif rname == :Dir && %i[pwd getwd home].include?(n.name)
             hits << [n, "Dir.#{n.name}"]
           elsif rname == :Time && n.name == :now
             hits << [n, "Time.now"] unless @allow.include?("time")
@@ -313,13 +325,16 @@ module SpinelBake
       hits.sort_by { |n, _| n.location.start_offset }
     end
 
+    # The files the globs of [bake] inputs name; a directory stands for the
+    # files under it.
     def inputs_files
-      @inputs.flat_map { |g| Dir.glob(g, base: @root) }.sort.uniq.map { |f| File.join(@root, f) }
+      @inputs_files ||= @inputs.flat_map { |g| Dir.glob(g, base: @root) }.flat_map do |f|
+        path = File.expand_path(f, @root)
+        File.directory?(path) ? Dir.glob("**/*", File::FNM_DOTMATCH, base: path).map { |r| File.join(path, r) } : [path]
+      end.select { |f| File.file?(f) }.sort.uniq
     end
 
-    def input?(relpath)
-      @inputs.any? { |g| File.fnmatch?(g, relpath, File::FNM_PATHNAME | File::FNM_EXTGLOB) }
-    end
+    def input?(relpath) = inputs_files.include?(File.join(@root, relpath))
 
     # T2, T3, T6, T8: build and run stage 0, check it, and load its values.
     def stage0(consts, marked, files)
@@ -339,6 +354,12 @@ module SpinelBake
         run_stage0(dir, consts, cache)
       end
       consts.each_with_index.to_h do |c, i|
+        # ponytail: finds the root in the bytes only, not the home or another
+        # path of the build machine.
+        if File.binread(File.join(cache, "#{i}.marshal")).include?(@root)
+          raise Error, "#{c.name}: the value holds the path of the project on the build machine; " \
+                       "compute the path at run time, or do not bake it"
+        end
         [c, [load_value(cache, i, c.name), File.read(File.join(cache, "#{i}.frozen"))]]
       end
     end
@@ -346,8 +367,11 @@ module SpinelBake
     def bake0_source(consts, marked, dir)
       req = marked.map { |f| "require_relative #{Pathname(f.delete_suffix('.rb')).relative_path_from(dir).to_s.inspect}" }
       dump = consts.each_with_index.map do |c, i|
-        "File.binwrite(File.join(out, \"#{i}.marshal\"), Marshal.dump(#{c.name}))\n" \
-          "File.write(File.join(out, \"#{i}.frozen\"), __spinel_bake_frozen(#{c.name}, +\"\"))"
+        # const_get reads a private constant too.
+        *mod, base = c.name.split("::")
+        v = "#{mod.empty? ? 'Object' : mod.join('::')}.const_get(:#{base})"
+        "File.binwrite(File.join(out, \"#{i}.marshal\"), Marshal.dump(#{v}))\n" \
+          "File.write(File.join(out, \"#{i}.frozen\"), __spinel_bake_frozen(#{v}, +\"\"))"
       end
       ["# Generated by spinel-bake: stage 0.", *req, FROZEN_WALK, "out = ARGV[0]", *dump].join("\n") + "\n"
     end
@@ -374,7 +398,8 @@ module SpinelBake
       oracle(dir, consts, runs[0])
       FileUtils.mkdir_p(File.dirname(cache))
       FileUtils.rm_rf(cache)
-      FileUtils.cp_r(runs[0], cache)
+      # One rename: a bake stopped here leaves no half cache.
+      File.rename(runs[0], cache)
     end
 
     def load_value(dir, i, name)
@@ -394,7 +419,8 @@ module SpinelBake
       _o, e, st = Open3.capture3(@ruby, "--enable-frozen-string-literal", File.join(dir, "bake0.rb"), out, chdir: @root)
       raise Error, "stage 0 failed under CRuby: #{e.lines.first&.chomp}\n#{e}" unless st.success?
       consts.each_index do |i|
-        a, b = [spinel_out, out].map { |d| load_value(d, i, consts[i].name) }
+        # The dumps of CRuby compare, as == does not: NaN, and 0.0 and -0.0.
+        a, b = [spinel_out, out].map { |d| Marshal.dump(load_value(d, i, consts[i].name)) }
         fa, fb = [spinel_out, out].map { |d| File.read(File.join(d, "#{i}.frozen")) }
         next if a == b && fa == fb
         what = a == b ? "frozen? flags #{fa} and #{fb}" : "values"
@@ -433,27 +459,36 @@ module SpinelBake
     # T4: copy the tree and put the literals in place of the right sides.
     def write_baked(consts, values)
       FileUtils.rm_rf(baked_root)
-      copy_tree(@root, baked_root, ["build", ".git"])
+      copy_tree(@root, baked_root, ["build", ".git"], inputs: false)
       consts.group_by(&:file).each do |file, cs|
         src = File.binread(file)
         cs.sort_by { |c| -c.node.value.location.start_offset }.each do |c|
           v = c.node.value.location
           value, frozen = values[c]
           lit = Literal.new(frozen, c.name).emit(value, " " * c.node.location.start_column)
+          # The body of a heredoc comes after the line of the value: it goes too.
+          tail = heredoc_end(c.node.value)
+          src[src.index("\n", v.end_offset) + 1...tail] = "" if tail > v.end_offset
           src[v.start_offset, v.length] = lit.b
         end
         File.binwrite(baked_path(file), src)
       end
     end
 
-    def copy_tree(from, to, skip_top)
+    def heredoc_end(node)
+      ends = [0]
+      walk(node) { |n| ends << n.closing_loc.end_offset if n.respond_to?(:heredoc?) && n.heredoc? }
+      ends.max
+    end
+
+    def copy_tree(from, to, skip_top, inputs: true)
       work_rel = @work.start_with?("#{@root}/") ? rel(@work) : nil
       Dir.glob("**/*", File::FNM_DOTMATCH, base: from).sort.each do |r|
         next if r.end_with?("/.") || r == "."
         top = r.split("/").first
         next if skip_top.include?(top) || (work_rel && (r == work_rel || r.start_with?("#{work_rel}/")))
         src = File.join(from, r)
-        next if File.directory?(src) || input?(r)
+        next if File.directory?(src) || (!inputs && input?(r))
         FileUtils.mkdir_p(File.dirname(File.join(to, r)))
         FileUtils.cp(src, File.join(to, r))
       end
@@ -491,7 +526,7 @@ module SpinelBake
         lit = list(pairs, ind, "{", "}")
         frozen ? "#{lit}.freeze" : lit
       when Range
-        ends = [v.begin, v.end].map { |e| e.nil? ? "" : e.is_a?(Float) ? float(e) : e.inspect }
+        ends = [v.begin, v.end].map { |e| e.is_a?(Float) ? float(e) : e.inspect }
         "(#{ends[0]}#{v.exclude_end? ? '...' : '..'}#{ends[1]})"
       else
         raise Error, "#{@name}: a #{v.class} has no Ruby literal; M0 bakes nil, true, false, " \
