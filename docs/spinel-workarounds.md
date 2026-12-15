@@ -190,6 +190,48 @@ README) has no entries: the oracle found no difference so far.
   `bake_marshal_read`.
 - Status: open.
 
+## W9 `tap` with a block that pushes the receiver into itself emits bad C
+
+- Seen at: 08c8b1274.
+- Symptom: the C does not compile: `passing 'sp_oint' to parameter of
+  incompatible type 'sp_int'` (an Integer Array push, lib/sp_array.h).
+  The same program without `tap` builds.
+- Reproducer:
+
+  ```sh
+  printf 'a = [1].tap { |x| x << x }\np a.size, a[1].equal?(a)\n' > tap.rb
+  spinel tap.rb -o tap        # C compilation failed; CRuby prints 2, true
+  ```
+
+- What we do instead: the bake test of a cyclic value builds it as
+  `a = [1]; a << a` (`def cycle`, `test/bake/lib/types.rb` of the branch,
+  ydah/spinel PR #3).
+- What Spinel should change: the block parameter of `tap` keeps the
+  receiver's Integer Array kind; a push of the receiver into itself should
+  widen it to the general Array, as the form without `tap` does (the tap
+  inlining in `src/analyze_infer.c`, the push in `src/codegen_call_array.c`).
+- Status: open; sent to the agent that fixes Spinel bugs.
+
+## W10 A constant given a method's `[str, hash]` is refused
+
+- Seen at: 08c8b1274.
+- Symptom: `a constant write given a Array, which no conversion keeps in its
+  sp_StrArray * slot`. Inline (`def m = ["a", {}]`) or into a local, the
+  same value builds.
+- Reproducer:
+
+  ```sh
+  printf 'def m\n  h = {}\n  ["a", h]\nend\nC = m\np C\n' > r.rb
+  spinel r.rb -o r            # refused; CRuby prints ["a", {}]
+  ```
+
+- What we do instead: nothing in the bake code; the bake fuzz (quality
+  log) skips the cases it hits, since stage 0 is the same program.
+- What Spinel should change: the constant slot is typed `sp_StrArray`
+  without the empty Hash local; the join of the constant's kind
+  (`infer_global_const_types`, `src/analyze_scope.c`) should see it.
+- Status: open; sent to the agent that fixes Spinel bugs.
+
 ## Fixed on fork branches
 
 These are changes on `build-time-init` that are the fix in Spinel, not a
