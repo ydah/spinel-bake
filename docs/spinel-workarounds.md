@@ -3,7 +3,7 @@
 This file lists each place where spinel-bake, or the core branch
 `build-time-init` of ydah/spinel, goes around a problem that Spinel itself
 should fix. Add an entry when you add a workaround, and change its status
-when Spinel fixes it. Nothing here has been reported upstream.
+when Spinel fixes it. Only W10 has been sent upstream (as a fix PR).
 
 The pin is 08c8b1274 (`SPINEL_COMMIT`, PR #14755). Each reproducer was run
 again on 2026-12-12 with a clean build of the pin and with the core
@@ -93,7 +93,9 @@ README) has no entries: the oracle found no difference so far.
 - What Spinel should change: dump and load typed-container instance
   variables in the per-class Marshal dispatcher (the Marshal codegen of
   `src/codegen.c`).
-- Status: open for Hash instance variables.
+- Status: fixed upstream in `38b0260bef` (matz/spinel PR #14758, after
+  the pin): the reproducer prints `{"a" => 1}` there. The bake keeps the
+  workaround until the pin moves past it.
 
 ## W4 --emit-types writes no record for a constant assigned an object
 
@@ -210,7 +212,9 @@ README) has no entries: the oracle found no difference so far.
   receiver's Integer Array kind; a push of the receiver into itself should
   widen it to the general Array, as the form without `tap` does (the tap
   inlining in `src/analyze_infer.c`, the push in `src/codegen_call_array.c`).
-- Status: open; sent to the agent that fixes Spinel bugs.
+- Status: fixed upstream in `281d6e8960` (matz/spinel PR #14831, after
+  the pin): the reproducer prints `2` and `true` there. The test keeps
+  `a = [1]; a << a` until the pin moves past it.
 
 ## W10 A constant given a method's `[str, hash]` is refused
 
@@ -230,7 +234,10 @@ README) has no entries: the oracle found no difference so far.
 - What Spinel should change: the constant slot is typed `sp_StrArray`
   without the empty Hash local; the join of the constant's kind
   (`infer_global_const_types`, `src/analyze_scope.c`) should see it.
-- Status: open; sent to the agent that fixes Spinel bugs.
+- Status: open upstream (it still fails at `ad36eaca95`); fix proposed in
+  ydah/spinel#19 and matz/spinel#15297, which run
+  `infer_global_const_types` again after the backstop types the empty
+  Hash local and the returns are computed again.
 
 ## Fixed on fork branches
 
