@@ -87,6 +87,10 @@ module SpinelBake
       consts = files.flat_map { |f| marked_consts(f) }
       raise Error, "no constant has the mark `# spinel: bake`" if consts.empty?
       marked = consts.map(&:file).uniq
+      if (out = marked.find { |f| !f.start_with?("#{@root}/") })
+        raise Error, "#{rel(out)}: the file of a baked constant must be under the root of the project; " \
+                     "put spin.toml in a directory above both"
+      end
       marked.each { |f| check_definitions(f) }
       stage0_files = marked.flat_map { |f| load_order(f) }.uniq
       check_env(stage0_files, consts)

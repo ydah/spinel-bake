@@ -2,7 +2,8 @@
 
 # Runs the tests of spinel-bake. Usage: ruby test/run.rb [SPINEL]
 #
-# - test/bake/*.rb, test/bake_allow/*.rb, test/bake_dir/*.rb: bake,
+# - test/bake/*.rb, test/bake_allow/*.rb, test/bake_dir/*.rb,
+#   test/bake_out/app/*.rb: bake,
 #   compile both trees and compare (--check). The output of the baked
 #   binary, or the first line of the error of spinel-bake, must equal the
 #   .expected file. A directory in inputs stays out of the baked tree.
@@ -38,7 +39,7 @@ def check(name, got, want)
   end
 end
 
-Dir[File.join(ROOT, "test/{bake,bake_allow,bake_dir}/*.rb")].sort.each do |t|
+Dir[File.join(ROOT, "test/{bake,bake_allow,bake_dir,bake_out/app}/*.rb")].sort.each do |t|
   name = t.delete_prefix("#{ROOT}/")
   o, e, ok = bake("-o", File.join(WORK, File.basename(t, ".rb")), "--check", t)
   got = ok ? o : "#{e.lines.find { |l| l.start_with?('spinel-bake: ') && !l.start_with?('spinel-bake: baked ') }}"
