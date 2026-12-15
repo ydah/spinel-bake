@@ -19,3 +19,4 @@ rescue FrozenError => e
   puts "FrozenError"
 end
 p Values::OPEN_RANGES
+p Values::ODD
