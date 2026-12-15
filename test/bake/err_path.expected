@@ -1,0 +1,1 @@
+spinel-bake: ErrPath::DIR: the value holds the path of the project on the build machine; compute the path at run time, or do not bake it
