@@ -318,13 +318,16 @@ module SpinelBake
       hits.sort_by { |n, _| n.location.start_offset }
     end
 
+    # The files the globs of [bake] inputs name; a directory stands for the
+    # files under it.
     def inputs_files
-      @inputs.flat_map { |g| Dir.glob(g, base: @root) }.sort.uniq.map { |f| File.join(@root, f) }
+      @inputs_files ||= @inputs.flat_map { |g| Dir.glob(g, base: @root) }.flat_map do |f|
+        path = File.expand_path(f, @root)
+        File.directory?(path) ? Dir.glob("**/*", File::FNM_DOTMATCH, base: path).map { |r| File.join(path, r) } : [path]
+      end.select { |f| File.file?(f) }.sort.uniq
     end
 
-    def input?(relpath)
-      @inputs.any? { |g| File.fnmatch?(g, relpath, File::FNM_PATHNAME | File::FNM_EXTGLOB) }
-    end
+    def input?(relpath) = inputs_files.include?(File.join(@root, relpath))
 
     # T2, T3, T6, T8: build and run stage 0, check it, and load its values.
     def stage0(consts, marked, files)

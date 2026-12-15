@@ -2,9 +2,10 @@
 
 # Runs the tests of spinel-bake. Usage: ruby test/run.rb [SPINEL]
 #
-# - test/bake/*.rb, test/bake_allow/*.rb: bake, compile both trees and
-#   compare (--check). The output of the baked binary, or the first line of
-#   the error of spinel-bake, must equal the .expected file.
+# - test/bake/*.rb, test/bake_allow/*.rb, test/bake_dir/*.rb: bake,
+#   compile both trees and compare (--check). The output of the baked
+#   binary, or the first line of the error of spinel-bake, must equal the
+#   .expected file. A directory in inputs stays out of the baked tree.
 # - The cache (T8): a second bake of the same inputs does not run stage 0,
 #   and a change of an input runs it again.
 # - test/suggest/app.rb: the list of --suggest (T9), with no times.
@@ -37,12 +38,15 @@ def check(name, got, want)
   end
 end
 
-Dir[File.join(ROOT, "test/{bake,bake_allow}/*.rb")].sort.each do |t|
+Dir[File.join(ROOT, "test/{bake,bake_allow,bake_dir}/*.rb")].sort.each do |t|
   name = t.delete_prefix("#{ROOT}/")
   o, e, ok = bake("-o", File.join(WORK, File.basename(t, ".rb")), "--check", t)
   got = ok ? o : "#{e.lines.find { |l| l.start_with?('spinel-bake: ') && !l.start_with?('spinel-bake: baked ') }}"
   check(name, got, File.read(t.sub(/\.rb\z/, ".expected")))
 end
+
+check("inputs: a directory stays out of the baked tree",
+      Dir.exist?(File.join(WORK, "lines/baked/data")).to_s + "\n", "false\n")
 
 # T8: the cache.
 Dir.mktmpdir do |dir|
