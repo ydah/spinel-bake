@@ -18,4 +18,4 @@ begin
 rescue FrozenError => e
   puts "FrozenError"
 end
-p Values.hidden
+p Values::ODD

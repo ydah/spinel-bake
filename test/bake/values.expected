@@ -16,4 +16,4 @@ true
 1..10
 10
 FrozenError
-[14, 16]
+[NaN, Infinity, -Infinity]
