@@ -25,6 +25,8 @@ module SpinelBake
   # Reads that make the value depend on the build machine (design, T3).
   ENV_CONSTS = { ENV: "ENV", ARGV: "ARGV", Random: "Random" }.freeze
   ENV_GVARS = { "$0": "$0", "$PROGRAM_NAME": "$PROGRAM_NAME", "$*": "$*" }.freeze
+  # The reads that [bake] allow can let through.
+  ALLOWABLE = %w[ENV Time.now rand srand Random].freeze
 
   Const = Struct.new(:name, :file, :node)
 
@@ -282,8 +284,8 @@ module SpinelBake
               node.location.end_offset <= k.node.location.end_offset
           end
           who = c ? c.name : "a file of stage 0"
-          raise Error, "#{rel(file)}:#{node.location.start_line}: #{who} reads #{what} at build time; " \
-                       "allow it in [bake] allow of spin.toml, or do not bake it"
+          how = ALLOWABLE.include?(what) ? "allow it in [bake] allow of spin.toml, or do not bake it" : "do not bake it"
+          raise Error, "#{rel(file)}:#{node.location.start_line}: #{who} reads #{what} at build time; #{how}"
         end
       end
     end
@@ -300,7 +302,7 @@ module SpinelBake
           if rname == :ENV && %i[[] fetch key?].include?(n.name)
             arg = n.arguments&.arguments&.first
             ok[r] = true if arg.is_a?(Prism::StringNode) && @allow.include?("ENV:#{arg.unescaped}")
-          elsif rname == :Dir && %i[pwd getwd].include?(n.name)
+          elsif rname == :Dir && %i[pwd getwd home].include?(n.name)
             hits << [n, "Dir.#{n.name}"]
           elsif rname == :Time && n.name == :now
             hits << [n, "Time.now"] unless @allow.include?("time")
