@@ -16,5 +16,9 @@ true
 1..10
 10
 FrozenError
+true
+[nil..nil, ...3, 2..]
+["ALPHA", "BETA", "GAMMA"]
+[NaN, Infinity, -Infinity]
 :あ
 #<Encoding:UTF-8>
