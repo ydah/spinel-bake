@@ -18,4 +18,5 @@ begin
 rescue FrozenError => e
   puts "FrozenError"
 end
+p Values::LINES
 p Values::ODD

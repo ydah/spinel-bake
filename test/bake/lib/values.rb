@@ -22,6 +22,10 @@ module Values
   # spinel: bake
   RANGE = (1..10)
   # spinel: bake
+  LINES = <<~T.split.map(&:upcase).freeze
+    alpha beta
+    gamma
+  T
   ODD = [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0].freeze
   HIDDEN = [7, 8].map { |x| x * 2 }.freeze
   private_constant :HIDDEN

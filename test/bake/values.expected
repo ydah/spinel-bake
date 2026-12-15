@@ -16,4 +16,5 @@ true
 1..10
 10
 FrozenError
+["ALPHA", "BETA", "GAMMA"]
 [NaN, Infinity, -Infinity]
