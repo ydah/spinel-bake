@@ -21,4 +21,8 @@ module Values
   NEST = { "a" => [1, 2], "b" => [3] }.freeze
   # spinel: bake
   RANGE = (1..10)
+  # spinel: bake
+  HIDDEN = [7, 8].map { |x| x * 2 }.freeze
+  private_constant :HIDDEN
+  def self.hidden = HIDDEN
 end
