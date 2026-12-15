@@ -391,7 +391,8 @@ module SpinelBake
       oracle(dir, consts, runs[0])
       FileUtils.mkdir_p(File.dirname(cache))
       FileUtils.rm_rf(cache)
-      FileUtils.cp_r(runs[0], cache)
+      # One rename: a bake stopped here leaves no half cache.
+      File.rename(runs[0], cache)
     end
 
     def load_value(dir, i, name)
