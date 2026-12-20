@@ -6,7 +6,9 @@
 #   test/bake_out/app/*.rb: bake,
 #   compile both trees and compare (--check). The output of the baked
 #   binary, or the first line of the error of spinel-bake, must equal the
-#   .expected file. A directory in inputs stays out of the baked tree.
+#   .expected file. A program that bakes lists the constants it bakes on a
+#   `# bake-baked: A::B C` line, and they must be the baked ones. A
+#   directory in inputs stays out of the baked tree.
 # - The cache (T8): a second bake of the same inputs does not run stage 0,
 #   and a change of an input runs it again.
 # - test/suggest/app.rb: the list of --suggest (T9), with no times.
@@ -44,6 +46,11 @@ Dir[File.join(ROOT, "test/{bake,bake_allow,bake_dir,bake_out/app}/*.rb")].sort.e
   o, e, ok = bake("-o", File.join(WORK, File.basename(t, ".rb")), "--check", t)
   got = ok ? o : "#{e.lines.find { |l| l.start_with?('spinel-bake: ') && !l.start_with?('spinel-bake: baked ') }}"
   check(name, got, File.read(t.sub(/\.rb\z/, ".expected")))
+  next unless ok
+  # A program that bakes names the constants it bakes: a lost mark fails.
+  want = File.read(t)[/^# bake-baked:(.*)$/, 1].to_s.split.sort
+  baked = e[/^spinel-bake: baked (.*) into /, 1].to_s.split(", ").sort
+  check("#{name}: baked", baked.join(" ") + "\n", want.join(" ") + "\n")
 end
 
 check("inputs: a directory stays out of the baked tree",

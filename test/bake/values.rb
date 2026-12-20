@@ -1,3 +1,4 @@
+# bake-baked: Values::STR Values::SYM Values::INT Values::BIG Values::FLOATS Values::INTS Values::WORDS Values::OPEN Values::HASH Values::NEST Values::RANGE Values::LIT Values::OPEN_RANGES Values::LINES Values::ODD Values::HIDDEN Values::USYM
 require_relative "lib/values"
 
 p Values::STR, Values::STR.frozen?
@@ -23,3 +24,4 @@ p Values::OPEN_RANGES
 p Values::LINES
 p Values::ODD
 p Values::USYM, Values::USYM.encoding
+p Values.hidden

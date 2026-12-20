@@ -23,14 +23,19 @@ module Values
   RANGE = (1..10)
   # spinel: bake
   LIT = "lit"
+  # spinel: bake
   OPEN_RANGES = [Range.new(nil, nil), Range.new(nil, 3, true), Range.new(2, nil)].freeze
+  # spinel: bake
   LINES = <<~T.split.map(&:upcase).freeze
     alpha beta
     gamma
   T
+  # spinel: bake
   ODD = [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0].freeze
+  # spinel: bake
   HIDDEN = [7, 8].map { |x| x * 2 }.freeze
   private_constant :HIDDEN
   def self.hidden = HIDDEN
+  # spinel: bake
   USYM = "\u3042".to_sym
 end

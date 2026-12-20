@@ -22,3 +22,4 @@ true
 [NaN, Infinity, -Infinity]
 :あ
 #<Encoding:UTF-8>
+[14, 16]

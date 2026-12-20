@@ -1,3 +1,4 @@
+# bake-baked: Kana::TABLE
 require_relative "lib/kana"
 
 p Kana::TABLE
