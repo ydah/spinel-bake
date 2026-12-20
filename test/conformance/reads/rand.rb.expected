@@ -1,1 +1,1 @@
-lib/rand.rb:3: error[SB0204]
+lib/rand.rb:3: error[SB0204|SB0210]

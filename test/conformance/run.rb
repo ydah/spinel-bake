@@ -10,7 +10,8 @@
 # with spin.toml (the root of the case) that may hold lib/ and data/. The
 # expected file is the output of the program, or, for a case that must
 # stop, `FILE:LINE: error[CODE]`: the place and the code of the error
-# (FILE:LINE may be left out). NAME.rb.m0.expected or NAME.rb.core.expected
+# (FILE:LINE may be left out; `error[SB0204|SB0210]` takes either code).
+# NAME.rb.m0.expected or NAME.rb.core.expected
 # take the place of it for one implementation. Comments at the top:
 #
 #   # bake-baked: A::B C      the constants that must be baked
@@ -36,7 +37,7 @@ require_relative "../../lib/spinel_bake/config"
 module Conformance
   DIR = __dir__
   TOOL = File.expand_path("../../bin/spinel-bake", __dir__)
-  ERROR = /\A(?:(\S+): )?error\[(SB\d{4})\]\n\z/
+  ERROR = /\A(?:(\S+): )?error\[(SB\d{4}(?:\|SB\d{4})*)\]\n\z/
 
   Result = Struct.new(:ok, :output, :baked, :error)
 
@@ -107,7 +108,7 @@ module Conformance
         problems << "expected #{want.chomp}, but it baked"
       elsif which == :m0 || res.error.match?(ERROR)
         got = res.error.match(ERROR)
-        same = got && got[2] == m[2] && (m[1].nil? || got[1] == m[1])
+        same = got && m[2].split("|").include?(got[2]) && (m[1].nil? || got[1] == m[1])
         problems << "--- want\n#{want}--- got\n#{res.error}" unless same
       end
     elsif !res.ok
