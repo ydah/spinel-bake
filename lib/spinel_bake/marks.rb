@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module SpinelBake
-  # The marks and the rule of a file of definitions (docs/spec.md, Marks).
+  # The marks and the rule of a file of definitions (docs/spec.md, sections 2 and 3).
   module Marks
     MARK = /\A#\s*spinel:\s*bake\s*\z/
     # A comment that starts as the mark: `# spinel: bake mode=x` and the

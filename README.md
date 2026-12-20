@@ -1,9 +1,9 @@
 # spinel-bake
 
 Compute the constants marked `# spinel: bake` at build time, and put their
-values into a copy of the source as Ruby literals. The copy compiles with
-an unchanged [Spinel](https://github.com/matz/spinel). The program then
-does not compute the values at startup, and needs no data file.
+values into a copy of the source as Ruby. The copy compiles with an
+unchanged [Spinel](https://github.com/matz/spinel). The program then does
+not compute the values at startup, and needs no data file.
 
 ```ruby
 # lib/kana.rb: a file of definitions only
@@ -31,10 +31,12 @@ bin/spinel-bake --check app.rb    # and compiles both trees and compares
 bin/spinel-bake --suggest app.rb  # lists the constants worth a mark
 ```
 
-CRuby reads the mark as a comment. spinel-bake is the outside prototype of
-build-time constant initialization (`03-build-time-init-design.md`). The
-same feature inside the compiler (method 1) is on the branch
-`build-time-init` of [ydah/spinel](https://github.com/ydah/spinel/tree/build-time-init).
+CRuby reads the mark as a comment. [docs/spec.md](docs/spec.md) says what
+the mark means. spinel-bake is the reference implementation of it, outside
+the compiler; the same feature inside the compiler (the core) is on the
+branch `build-time-init` of
+[ydah/spinel](https://github.com/ydah/spinel/tree/build-time-init). The
+conformance tests (`test/conformance`) check both.
 
 ## What it does
 
@@ -65,7 +67,12 @@ same feature inside the compiler (method 1) is on the branch
    difference is a bug of spinel; `oracle_known.txt` of the project
    (`Name<TAB>reason`) lets a known one through.
 7. Writes the tree `build/bake/baked`: the files of the project without the
-   input files, with the literals in place of the marked right sides.
+   input files, with the values in place of the marked right sides. A
+   small value is a literal; a big Array or Hash of Integers, Floats or
+   Strings is packed (its bytes in one String literal, unpacked at
+   startup); a value with a cycle or objects of the program is loaded by
+   `Marshal.load` (spec, section 8). `[bake] mode` or `--mode` forces one.
+   `spinel --emit-types` checks that a packed constant keeps its kind.
 8. With `--check`: compiles the original and the baked tree, runs both and
    CRuby on both, and compares the outputs.
 
@@ -80,8 +87,8 @@ What it does not catch: a read through a system call that does not go
 through the C library, and a read that a C function of the list does not
 make. The two runs and the search for the paths stay for them.
 
-What has no literal: an object of a class of the program, and a value with
-shared or cyclic parts. M0 stops on them. Method 1 bakes them.
+What cannot be baked: a value that `Marshal.dump` refuses, such as a Proc,
+an IO or a Hash with a default proc.
 
 ## Status
 
@@ -96,6 +103,9 @@ shared or cyclic parts. M0 stops on them. Method 1 bakes them.
 | M0 | T7 measurements | done: [bench/bake/m0.md](bench/bake/m0.md) |
 | M1 | T8 cache by the inputs | done |
 | M1 | T9 `--suggest` | done |
+| M0 | the spec, error codes, conformance tests shared with the core | done: [docs/spec.md](docs/spec.md) |
+| M0 | the guard and the snapshot of stage 0 | done |
+| M0 | packed and marshal forms, the kind check | done |
 | core PR 2 | A1-A5, A8, A10, A12 method 1 in the compiler | done on the branch |
 | core PR 2 | A6 Marshal bytes read back into `Mv` (links, cycles, Float, Bignum, Range, objects, frozen flags) | done |
 | core PR 2 | A7 the constant's kind from the value | done: the analysis types the constant from the baked value (`--emit-types` shows it); another assignment that widens it stops the build |
@@ -137,9 +147,6 @@ only by a path; those 12, `test/static_frozen_array_const.rb` and
 `test/bake_value_kind.rb` pass with and without
 `SPINEL_GC_VERIFY=1 SPINEL_GC_STRESS=2`. See `docs/bake.md` and
 `docs/internals/bake.md` there.
-
-With `--suggest` in the compiler, this tool is now the prototype only:
-its tests stay, and its changes stop.
 
 ## Build
 

@@ -6,7 +6,7 @@ require "json"
 
 module SpinelBake
   # The results of stage 0, by the hash of a manifest of everything that
-  # makes them (docs/spec.md, Cache). An entry is a directory
+  # makes them (docs/spec.md, section 9). An entry is a directory
   # cache/v2/KEY: manifest.json, N.marshal and N.frozen for each constant,
   # and guard.log. It is put in place by one rename, and a bake of a key
   # that another bake is computing waits for it.

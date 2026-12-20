@@ -12,6 +12,13 @@ class DiagnosticTest < Minitest::Test
     used.each { |c| assert SpinelBake::Diagnostic.explain(c), "#{c} has no explanation" }
   end
 
+  def test_the_spec_lists_every_code
+    spec = File.read(File.expand_path("../../docs/spec.md", __dir__))
+    SpinelBake::Diagnostic::CODES.each do |c, h|
+      assert_includes spec, "| #{c} | #{h[:title].gsub('|', '\|')} |"
+    end
+  end
+
   def test_codes_are_by_kind
     SpinelBake::Diagnostic::CODES.each_key { |c| assert_match(/\ASB0[1-5]\d\d\z/, c) }
   end

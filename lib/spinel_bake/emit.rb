@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module SpinelBake
-  # The Ruby source of a baked value (docs/spec.md, Forms). Three forms:
+  # The Ruby source of a baked value (docs/spec.md, section 8). Three forms:
   #
   # - literal: the value as a Ruby literal, for a small value;
   # - packed: the bytes of a big Array of Integers, Floats or Strings, or

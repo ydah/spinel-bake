@@ -21,7 +21,7 @@ module SpinelBake
     def to_h = Diagnostic.to_h("error", code, file, line, text, hint, column)
   end
 
-  # The codes of the diagnostics (docs/spec.md, Errors). The hundreds name
+  # The codes of the diagnostics (docs/spec.md, section 7). The hundreds name
   # the kind: SB01 marks and definitions, SB02 the reads of stage 0, SB03
   # values and their writing, SB04 the cache, the toolchain and the
   # configuration, SB05 --check and the oracle.

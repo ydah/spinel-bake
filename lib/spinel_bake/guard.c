@@ -1,4 +1,4 @@
-/* The guard of stage 0 (docs/spec.md, "Reads of stage 0").
+/* The guard of stage 0 (docs/spec.md, section 4).
  *
  * spinel-bake links this file into stage 0 (spinel --link guard.o). It
  * defines the C functions through which a program reads the build
