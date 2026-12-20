@@ -65,6 +65,16 @@ Dir.mktmpdir do |dir|
     bake("-o", work, File.join(dir, "kana.rb"))[1].include?("stage 0: cached")
   end
   check("cache: miss, hit, miss after an input change", runs.inspect + "\n", "[false, true, false]\n")
+
+  # Another spinel: a wrapper of the same spinel, changed by a comment.
+  wrap = File.join(dir, "spinel-wrap")
+  runs = 3.times.map do |i|
+    File.write(wrap, "#!/bin/sh\n# #{i / 2}\nexec #{SPINEL} \"$@\"\n")
+    File.chmod(0o755, wrap)
+    o, e, = Open3.capture3(RbConfig.ruby, TOOL, "--spinel", wrap, "-o", work, File.join(dir, "kana.rb"))
+    (o + e).include?("stage 0: cached")
+  end
+  check("cache: miss, hit, miss after a change of spinel", runs.inspect + "\n", "[false, true, false]\n")
 end
 
 # Two bakes of one project at once: both succeed, and stage 0 runs once.

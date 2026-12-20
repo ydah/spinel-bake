@@ -37,8 +37,9 @@ git bisect run sh -c 'make -j8 >/dev/null && cd .. && make test SPINEL=$PWD/spin
 
 ## What spinel-bake uses of spinel
 
-Only the command line: `spinel FILE -o OUT`, `--int-overflow=MODE` and
-`spinel -v` (the key of the cache). The programs it compiles use
+Only the command line: `spinel FILE -o OUT`, `--int-overflow=MODE`, and,
+for the key of the cache, `spinel -v` and `spinel FILE --print-build`
+(the `runtime` and `include` lines). The programs it compiles use
 `Marshal.dump`, `File.binwrite`, `frozen?` and `require_relative`.
 
 ## When a change of spinel breaks a check

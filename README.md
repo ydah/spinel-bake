@@ -58,8 +58,11 @@ same feature inside the compiler (method 1) is on the branch
 6. With `--check`: compiles the original and the baked tree, runs both and
    CRuby on both, and compares the outputs.
 
-Stage 0 is cached in `build/bake/cache`, by the source files, the inputs,
-`spinel -v`, `--int-overflow` and `[bake] allow`.
+Stage 0 is cached in `build/bake/cache/v2/KEY`. The key is the hash of
+`manifest.json` there: the stage 0 source, the source files and the inputs
+by their content, `spinel -v`, the spinel executable, its runtime and
+headers (from `spinel --print-build`), the flags passed to spinel,
+`[bake] allow`, the CRuby of the oracle and the version of spinel-bake.
 
 What it does not catch: a library that reads the environment inside (the
 static check sees the names in the source only; the two runs catch what
