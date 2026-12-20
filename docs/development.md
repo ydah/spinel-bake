@@ -37,9 +37,11 @@ git bisect run sh -c 'make -j8 >/dev/null && cd .. && make test SPINEL=$PWD/spin
 
 ## What spinel-bake uses of spinel
 
-Only the command line: `spinel FILE -o OUT`, `--int-overflow=MODE`, and,
-for the key of the cache, `spinel -v` and `spinel FILE --print-build`
-(the `runtime` and `include` lines). The programs it compiles use
+Only the command line: `spinel FILE -o OUT`, `--int-overflow=MODE`,
+`--link OBJ` (the guard, built with `cc`, or `$CC`), and, for the key of
+the cache, `spinel -v` and `spinel FILE --print-build` (the `runtime` and
+`include` lines). The guard depends on the C functions that the runtime
+calls: `nm -u lib/libspinel_rt.a` of spinel lists them. The programs it compiles use
 `Marshal.dump`, `File.binwrite`, `frozen?` and `require_relative`.
 
 ## When a change of spinel breaks a check

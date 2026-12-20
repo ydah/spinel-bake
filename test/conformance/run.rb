@@ -21,6 +21,10 @@
 #
 # An xfail that passes fails, so that its line goes. The core has no
 # codes yet: a case that must stop passes there when the build stops.
+#
+# With --impl=core and SPINEL_CORE_SRC (the checkout of the branch), the
+# guard of the core, lib/spinel_bake_guard.c there, must be the same file
+# as lib/spinel_bake/guard.c here.
 
 require "open3"
 require "fileutils"
@@ -72,7 +76,7 @@ module Conformance
     o, e, st = Open3.capture3(c.env, RbConfig.ruby, TOOL, "--spinel", spinel, "-o", work, "--check", c.path)
     baked = e[/^spinel-bake: baked (.*) into /, 1].to_s.split(", ")
     return Result.new(true, o, baked, nil) if st.success?
-    line = e.lines.find { |l| l.start_with?("spinel-bake: ") && !l.start_with?("spinel-bake: baked ") }.to_s
+    line = (e.lines.find { |l| l.match?(/\Aspinel-bake: (?:\S+: )?error\[/) } || e.lines.last).to_s
     m = line.match(/\Aspinel-bake: (?:(\S+?): )?error\[(SB\d{4})\]/)
     Result.new(false, line, baked, m ? "#{[m[1], "error[#{m[2]}]"].compact.join(': ')}\n" : line)
   end
@@ -127,6 +131,13 @@ module Conformance
   def self.main(which, spinel, only = [], out: $stdout)
     work = Dir.mktmpdir("spinel-bake-conformance")
     counts = Hash.new(0)
+    if which == :core && (core = ENV["SPINEL_CORE_SRC"])
+      ours = File.expand_path("../../lib/spinel_bake/guard.c", __dir__)
+      theirs = File.join(core, "lib/spinel_bake_guard.c")
+      same = File.file?(theirs) && File.binread(theirs) == File.binread(ours)
+      counts[same ? :pass : :fail] += 1
+      out.puts "#{same ? 'ok  ' : 'FAIL'} the guard: #{theirs} #{same ? 'is' : 'is not'} lib/spinel_bake/guard.c"
+    end
     cases(only).each_with_index do |c, i|
       res = c.impl(which)&.first == :skip ? nil : send("run_#{which}", c, spinel, File.join(work, i.to_s))
       status, msg = res ? judge(c, which, res) : [:skip, c.impl(which)[1]]

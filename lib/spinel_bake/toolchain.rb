@@ -2,6 +2,7 @@
 
 require "digest"
 require "open3"
+require "fileutils"
 
 module SpinelBake
   # The programs a bake runs: spinel, its runtime, and the CRuby of the
@@ -48,6 +49,22 @@ module SpinelBake
         end
         files.flatten.select { |f| File.file?(f) }.to_h { |f| [File.realpath(f), Toolchain.sha(f)] }.sort.to_h
       end
+    end
+
+    # The C compiler of spinel (--cc), which builds the guard too.
+    def cc
+      flag = @flags.find { |f| f.start_with?("--cc=") }
+      flag ? flag.delete_prefix("--cc=") : ENV.fetch("CC", "cc")
+    end
+
+    # Compiles `src` to `out` with the flags of the toolchain and `extra`.
+    def compile(src, out, *extra)
+      FileUtils.mkdir_p(File.dirname(out))
+      o, e, st = Open3.capture3(@spinel, src, "-o", out, *@flags, *extra)
+      raise Error.new("spinel failed on #{src}\n#{o}#{e}", code: "SB0402") unless st.success?
+      out
+    rescue Errno::ENOENT, Errno::EACCES
+      raise Error.new("no such program: #{@spinel}", code: "SB0403")
     end
 
     def oracle

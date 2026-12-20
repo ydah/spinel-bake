@@ -5,7 +5,8 @@
 #   make unit    run the unit tests (test/unit), which need no spinel
 #   make conformance-core SPINEL_CORE=path/to/spinel
 #                run the conformance tests (test/conformance) with the
-#                spinel of the branch build-time-init
+#                spinel of the branch build-time-init; SPINEL_CORE_SRC=its
+#                checkout also checks that its guard is ours
 #   make bench   measure the examples of bench/bake (bench/bake/m0.md);
 #                SPINEL_CORE=path/to/spinel adds the builds of method 1
 #   make upgrade_spinel
@@ -45,7 +46,7 @@ test: check-pin unit
 	$(RUBY) test/run.rb $(SPINEL)/spinel
 
 conformance-core:
-	$(RUBY) test/conformance/run.rb --impl=core --spinel=$(SPINEL_CORE)
+	SPINEL_CORE_SRC=$(SPINEL_CORE_SRC) $(RUBY) test/conformance/run.rb --impl=core --spinel=$(SPINEL_CORE)
 
 bench: check-pin
 	$(RUBY) bench/bake/measure.rb $(SPINEL)/spinel $(SPINEL_CORE)

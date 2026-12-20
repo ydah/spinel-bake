@@ -41,34 +41,44 @@ same feature inside the compiler (method 1) is on the branch
 1. Finds the marks with Prism. The file of a marked constant holds
    definitions only (`class`, `module`, `def`, constant writes, `require`,
    `attr_*`, ...); another statement stops it with its line.
-2. Refuses the values of the build machine: `ENV`, `ARGV`, `$0`, `Dir.pwd`, `Dir.home`,
-   `Time.now`, `rand` and `Random` in the files that stage 0 loads. `[bake]
-   allow = ["ENV:NAME", "time", "random"]` lets them through. A value that
-   holds the path of the project, such as one built from `__dir__`, stops
-   it too.
-3. Writes stage 0 (`build/bake/run/RUN/stage0/bake0.rb`; each run has its own directory, kept when it fails): it loads the marked files
-   and writes each constant with `Marshal.dump`, and the `frozen?` flag of
-   each object. Compiles it with spinel and runs it twice. Two runs that
-   give two values stop it.
-4. Runs stage 0 under CRuby too, and compares the values (the oracle). A
+2. Refuses `ARGV` and `$0` in the files that stage 0 loads, and warns of
+   `ENV`, `Time.now`, `rand`, `Random`, `Dir.pwd` and `Dir.home` there.
+3. Copies the Ruby files of stage 0 and the input files into a snapshot,
+   a directory of a random name in `build/bake/run/RUN` (each run has its
+   own directory, kept when it fails). Stage 0 loads the marked files of
+   the snapshot and writes each constant with `Marshal.dump`, and the
+   `frozen?` flag of each object.
+4. Compiles stage 0 with spinel and links the guard into it
+   (`lib/spinel_bake/guard.c`, `spinel --link`). The guard replaces the C
+   functions through which a program reads the build machine: the
+   environment, the time, random numbers, the working and home
+   directories, files that are not inputs and their attributes and
+   listings, the host name, commands and the network. Stage 0 starts with
+   the variables of `[bake] allow = ["ENV:NAME", "time", "random"]` and
+   those of `SPINEL_` only. A read that is not allowed stops it with the
+   constant it was computing.
+5. Runs stage 0 twice. Two runs that give two values stop it; a constant
+   that read an allowed time or random number is left out. A value that
+   holds the path of the project or of the snapshot, such as one built
+   from `__dir__`, stops it too.
+6. Runs stage 0 under CRuby too, and compares the values (the oracle). A
    difference is a bug of spinel; `oracle_known.txt` of the project
    (`Name<TAB>reason`) lets a known one through.
-5. Writes the tree `build/bake/baked`: the files of the project without the
+7. Writes the tree `build/bake/baked`: the files of the project without the
    input files, with the literals in place of the marked right sides.
-6. With `--check`: compiles the original and the baked tree, runs both and
+8. With `--check`: compiles the original and the baked tree, runs both and
    CRuby on both, and compares the outputs.
 
 Stage 0 is cached in `build/bake/cache/v2/KEY`. The key is the hash of
 `manifest.json` there: the stage 0 source, the source files and the inputs
 by their content, `spinel -v`, the spinel executable, its runtime and
 headers (from `spinel --print-build`), the flags passed to spinel,
-`[bake] allow`, the CRuby of the oracle and the version of spinel-bake.
+`[bake] allow`, the guard, the CRuby of the oracle and the version of
+spinel-bake. A miss names the parts that changed since the last bake.
 
-What it does not catch: a library that reads the environment inside (the
-static check sees the names in the source only; the two runs catch what
-changes between runs), and a file read that is not in `inputs` (it is not
-in the key of the cache). The compiler's method 1 replaces the C functions
-behind these reads in stage 0 and checks every one.
+What it does not catch: a read through a system call that does not go
+through the C library, and a read that a C function of the list does not
+make. The two runs and the search for the paths stay for them.
 
 What has no literal: an object of a class of the program, and a value with
 shared or cyclic parts. M0 stops on them. Method 1 bakes them.
