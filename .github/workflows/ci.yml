@@ -4,6 +4,10 @@ name: CI
 # spinel-master: the same tests on the master of spinel, weekly and by
 # hand. A failure there names a change of spinel to look at
 # (docs/development.md); it does not fail the run.
+# core: the conformance tests on the core (the branch build-time-init of
+# ydah/spinel), weekly and by hand, under the checks of the GC and with
+# the compiler built with AddressSanitizer and UBSan. It does not fail
+# the run either.
 
 on:
   push:
@@ -57,3 +61,32 @@ jobs:
           ruby-version: "4.0"
       - name: Build spinel master and test
         run: make check-spinel-master MAKEFLAGS="-j$(getconf _NPROCESSORS_ONLN)"
+
+  core:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+      - name: Build the core
+        run: |
+          git clone --filter=blob:none --branch build-time-init https://github.com/ydah/spinel.git core
+          make -C core deps
+          make -C core -j"$(getconf _NPROCESSORS_ONLN)"
+          make -C core build/spinel-san -j"$(getconf _NPROCESSORS_ONLN)"
+      - name: Conformance under the checks of the GC
+        env:
+          SPINEL_GC_VERIFY: "1"
+          SPINEL_GC_STRESS: "2"
+        run: make conformance-core SPINEL_CORE="$PWD/core/spinel" SPINEL_CORE_SRC="$PWD/core"
+      - name: Conformance with the compiler under ASan and UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: make conformance-core SPINEL_CORE="$PWD/core/build/spinel-san"
