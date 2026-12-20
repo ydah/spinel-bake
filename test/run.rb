@@ -40,6 +40,13 @@ def check(name, got, want)
   end
 end
 
+# Copies a directory of the tests into `dir`, without the build/ that a
+# bake by hand may have left there.
+def copy(from, dir)
+  FileUtils.cp_r(File.join(ROOT, from, "."), dir)
+  FileUtils.rm_rf(File.join(dir, "build"))
+end
+
 $fail += Conformance.main(:m0, SPINEL)
 
 bake("-o", File.join(WORK, "lines"), File.join(ROOT, "test/conformance/dir/lines.rb"))
@@ -48,7 +55,7 @@ check("inputs: a directory stays out of the baked tree",
 
 # T8: the cache.
 Dir.mktmpdir do |dir|
-  FileUtils.cp_r(File.join(ROOT, "test/conformance/bake/."), dir)
+  copy("test/conformance/bake", dir)
   work = File.join(dir, "build/bake")
   runs = 3.times.map do |i|
     File.write(File.join(dir, "data/kana.tsv"), "ta\tタ\n", mode: "a") if i == 2
@@ -69,7 +76,7 @@ end
 
 # Two bakes of one project at once: both succeed, and stage 0 runs once.
 Dir.mktmpdir do |dir|
-  FileUtils.cp_r(File.join(ROOT, "test/conformance/bake/."), dir)
+  copy("test/conformance/bake", dir)
   res = 2.times.map { Thread.new { bake("-o", File.join(dir, "build/bake"), "--check", File.join(dir, "kana.rb")) } }.map(&:value)
   ran = res.count { |_, e, _| !e.include?("stage 0: cached") }
   check("two bakes at once", [res.map { |_, _, ok| ok }, ran].inspect + "\n", "[[true, true], 1]\n")
@@ -83,7 +90,7 @@ check("suggest", got, File.read(File.join(ROOT, "test/suggest/app.expected")))
 # suggest --apply marks the candidate, bakes and checks. Names::ALL reads
 # an input at run time, which the baked tree leaves out: without it.
 Dir.mktmpdir do |dir|
-  FileUtils.cp_r(File.join(ROOT, "test/suggest/."), dir)
+  copy("test/suggest", dir)
   app = File.join(dir, "app.rb")
   File.write(app, File.read(app).gsub(/^.*[Nn]ames.*\n/, ""))
   _, e, ok = bake("suggest", "--apply", app)
@@ -91,7 +98,7 @@ Dir.mktmpdir do |dir|
   check("suggest --apply", [ok, marked, e.lines.last].inspect + "\n",
         [true, "# spinel: bake\n  INDEX = build(LIMIT)", "spinel-bake: marked Words::INDEX\n"].inspect + "\n")
   # The fixture as it is: the check fails, and the marks are taken back.
-  FileUtils.cp_r(File.join(ROOT, "test/suggest/."), dir)
+  copy("test/suggest", dir)
   _, e, ok = bake("suggest", "--apply", app)
   check("suggest --apply takes the marks back",
         [ok, File.read(File.join(dir, "lib/words.rb")).include?("bake"), e.include?("taken back")].inspect + "\n",
@@ -122,7 +129,7 @@ end
 o, = bake("explain", "SB0201")
 check("explain", o.lines.first, "SB0201: stage 0 read a file that is not an input\n")
 Dir.mktmpdir do |dir|
-  FileUtils.cp_r(File.join(ROOT, "test/conformance/bake/."), dir)
+  copy("test/conformance/bake", dir)
   kana = File.join(dir, "kana.rb")
   got = [bake("cache", "explain", kana)[0]]
   bake(kana)

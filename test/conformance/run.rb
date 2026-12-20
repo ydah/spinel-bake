@@ -67,7 +67,7 @@ module Conformance
   end
 
   def self.cases(only = [])
-    all = Dir[File.join(DIR, "**/*.rb.expected")].map { |f| f.delete_suffix(".expected") }.sort
+    all = Dir[File.join(DIR, "**/*.rb.expected")].reject { |f| f.include?("/build/") }.map { |f| f.delete_suffix(".expected") }.sort
     all = all.select { |f| only.any? { |o| File.expand_path(o) == f } } unless only.empty?
     all.map { |f| Case.new(f) }
   end
