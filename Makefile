@@ -3,6 +3,9 @@
 #   make deps    clone spinel at SPINEL_COMMIT into ./spinel and build it
 #   make test    run the tests (test/run.rb) with that spinel
 #   make unit    run the unit tests (test/unit), which need no spinel
+#   make conformance-core SPINEL_CORE=path/to/spinel
+#                run the conformance tests (test/conformance) with the
+#                spinel of the branch build-time-init
 #   make bench   measure the examples of bench/bake (bench/bake/m0.md);
 #                SPINEL_CORE=path/to/spinel adds the builds of method 1
 #   make upgrade_spinel
@@ -21,7 +24,7 @@ RUBY ?= ruby
 SPINEL_URL ?= https://github.com/matz/spinel.git
 PIN := $(shell cat SPINEL_COMMIT)
 
-.PHONY: deps test unit bench check-pin upgrade_spinel check-spinel-master
+.PHONY: deps test unit conformance-core bench check-pin upgrade_spinel check-spinel-master
 
 deps:
 	@if [ ! -d spinel/.git ]; then git clone --filter=blob:none $(SPINEL_URL) spinel; fi
@@ -40,6 +43,9 @@ unit:
 
 test: check-pin unit
 	$(RUBY) test/run.rb $(SPINEL)/spinel
+
+conformance-core:
+	$(RUBY) test/conformance/run.rb --impl=core --spinel=$(SPINEL_CORE)
 
 bench: check-pin
 	$(RUBY) bench/bake/measure.rb $(SPINEL)/spinel $(SPINEL_CORE)

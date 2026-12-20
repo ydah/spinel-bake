@@ -1,1 +1,0 @@
-spinel-bake: lib/err_env.rb:3: error[SB0202]: ErrEnv::HOME reads ENV at build time

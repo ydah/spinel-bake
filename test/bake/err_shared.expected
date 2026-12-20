@@ -1,1 +1,0 @@
-spinel-bake: lib/err_shared.rb:8: error[SB0302]: ErrShared::PAIR: the value shares an object or has a cycle

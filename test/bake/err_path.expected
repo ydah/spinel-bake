@@ -1,1 +1,0 @@
-spinel-bake: lib/err_path.rb:3: error[SB0211]: ErrPath::DIR: the value holds the path of the project on the build machine

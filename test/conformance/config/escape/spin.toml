@@ -1,0 +1,2 @@
+[bake]
+inputs = ["data/q\"x.txt"]

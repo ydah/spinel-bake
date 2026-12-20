@@ -1,0 +1,5 @@
+[bake]
+inputs = [
+  "data/a.txt", # not ] the end
+  "data/b.txt",
+]
