@@ -26,10 +26,21 @@ inputs = ["data/*.tsv"]
 ```
 
 ```sh
-bin/spinel-bake app.rb            # writes build/bake/baked
-bin/spinel-bake --check app.rb    # and compiles both trees and compares
-bin/spinel-bake --suggest app.rb  # lists the constants worth a mark
+bin/spinel-bake app.rb                  # writes build/bake/baked
+bin/spinel-bake check app.rb            # and compiles both trees and compares
+bin/spinel-bake suggest app.rb          # lists the constants worth a mark
+bin/spinel-bake suggest --apply app.rb  # marks them, bakes and checks
+bin/spinel-bake cache explain app.rb    # would it bake from the cache? what changed?
+bin/spinel-bake cache status|prune      # the entries of the cache
+bin/spinel-bake explain SB0201          # the text of an error code
+bin/spinel-bake doctor                  # checks spinel, the C compiler, CRuby
 ```
+
+`--format=json` writes the diagnostics as JSON lines; `--mode` forces the
+form of the values; `--spinel-flags` passes more flags to spinel. In a
+project of spin (`spin.toml` with `[package]`), the flags come from
+`spin flags`, and `spin.lock` and the files of `spin flags --deps` are in
+the key of the cache.
 
 CRuby reads the mark as a comment. [docs/spec.md](docs/spec.md) says what
 the mark means. spinel-bake is the reference implementation of it, outside

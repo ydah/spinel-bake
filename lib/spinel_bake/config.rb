@@ -8,7 +8,7 @@ module SpinelBake
   module Config
     KEYS = { "inputs" => :strings, "allow" => :strings, "mode" => :string }.freeze
     MODES = %w[auto literal packed marshal].freeze
-    DEFAULTS = { inputs: [], allow: [], mode: "auto" }.freeze
+    DEFAULTS = { inputs: [], allow: [], mode: "auto", package: false }.freeze
     ALLOW = /\A(?:ENV:[A-Za-z_][A-Za-z0-9_]*|time|random)\z/
 
     class ParseError < Error; end
@@ -38,6 +38,7 @@ module SpinelBake
           break if eof?
           if peek == "["
             table = header
+            cfg[:package] = true if table == "package"
           elsif table == "bake"
             line = @i
             key = bare_key
@@ -83,7 +84,7 @@ module SpinelBake
         expect("]")
         end_of_line
         name = name.strip
-        return "bake" if name == "bake"
+        return name if %w[bake package].include?(name)
         fail_at(start, "the table [#{name}] is not read; [bake] has no subtables") if name.start_with?("bake.")
         :other
       end

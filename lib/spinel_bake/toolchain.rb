@@ -3,6 +3,7 @@
 require "digest"
 require "open3"
 require "fileutils"
+require "shellwords"
 
 module SpinelBake
   # The programs a bake runs: spinel, its runtime, and the CRuby of the
@@ -15,6 +16,24 @@ module SpinelBake
       @spinel = spinel
       @ruby = ruby
       @flags = flags
+      @spin = {}
+    end
+
+    # The flags of the packages of a spin project (spin.toml with
+    # [package]): `spin flags` gives the flags, `spin flags --deps` the
+    # files of the toolchain, and spin.lock pins the packages. All three go
+    # into the key of the cache.
+    def use_spin(root)
+      spin = ENV["SPIN"] || [File.join(File.dirname(spinel_path), "spin")].find { |f| File.executable?(f) } || "spin"
+      out = run_in(root, spin, "flags")
+      deps = run_in(root, spin, "flags", "--deps").split
+      @flags = [*@flags, *Shellwords.split(out)]
+      lock = File.join(root, "spin.lock")
+      @spin = {
+        "flags" => out.strip,
+        "lock" => File.file?(lock) ? Toolchain.sha(lock) : nil,
+        "deps" => deps.select { |f| File.file?(f) }.to_h { |f| [f, Toolchain.sha(f)] }
+      }
     end
 
     def version
@@ -76,13 +95,22 @@ module SpinelBake
       {
         "spinel_version" => version,
         "spinel" => Toolchain.sha(spinel_path),
-        "deps" => deps(src)
+        "deps" => deps(src),
+        **(@spin.empty? ? {} : { "spin" => @spin })
       }
     end
 
     def self.sha(path) = "sha256:#{Digest::SHA256.file(path).hexdigest}"
 
     private
+
+    def run_in(dir, *cmd)
+      o, e, st = Open3.capture3(*cmd, chdir: dir)
+      raise Error.new("#{cmd.join(' ')} failed: #{e.lines.first&.chomp}", code: "SB0405") unless st.success?
+      o
+    rescue Errno::ENOENT, Errno::EACCES
+      raise Error.new("no such program: #{cmd.first}", code: "SB0403")
+    end
 
     def run(*cmd)
       o, e, st = Open3.capture3(*cmd)

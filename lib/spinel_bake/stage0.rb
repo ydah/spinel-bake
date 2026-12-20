@@ -62,12 +62,7 @@ module SpinelBake
 
     # The values of `consts`, from the cache or from a run of stage 0.
     def values(consts, marked, files)
-      slots = files.flat_map { |f| @src.top_consts(f) }
-      base = common_base([@root, *files])
-      snap = Snapshot.new(@run, base: base, files: files, inputs: @inputs_files, slots: slots, src: @src)
-      source = source(consts, marked, base)
-      File.write(File.join(snap.dir, ENTRY), source)
-      manifest = manifest(consts, files, source)
+      slots, snap, manifest = prepare(consts, marked, files)
       cached, hit = @cache.fetch(manifest, rel(@entry)) do
         old = @cache.last(rel(@entry))
         @log.puts "spinel-bake: stage 0: not cached (#{old ? "changed: #{Cache.diff(old, manifest).join(', ')}" : 'no earlier bake'})"
@@ -86,7 +81,26 @@ module SpinelBake
       end
     end
 
+    # Whether a bake now would find stage 0 in the cache: [key, hit, the
+    # parts that changed since the last bake, or nil when there was none].
+    def status(consts, marked, files)
+      manifest = prepare(consts, marked, files)[2]
+      key = Cache.key(manifest)
+      old = @cache.last(rel(@entry))
+      [key, File.directory?(@cache.entry(key)), old && Cache.diff(old, manifest)]
+    end
+
     private
+
+    # The snapshot, the source of stage 0 in it, and the manifest.
+    def prepare(consts, marked, files)
+      slots = files.flat_map { |f| @src.top_consts(f) }
+      base = common_base([@root, *files])
+      snap = Snapshot.new(@run, base: base, files: files, inputs: @inputs_files, slots: slots, src: @src)
+      source = source(consts, marked, base)
+      File.write(File.join(snap.dir, ENTRY), source)
+      [slots, snap, manifest(consts, files, source)]
+    end
 
     def manifest(consts, files, source)
       {

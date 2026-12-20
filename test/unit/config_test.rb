@@ -13,8 +13,8 @@ class ConfigTest < Minitest::Test
   end
 
   def test_defaults
-    assert_equal({ inputs: [], allow: [], mode: "auto" }, parse(""))
-    assert_equal({ inputs: [], allow: [], mode: "auto" }, parse("[package]\nname = \"x\"\n"))
+    assert_equal({ inputs: [], allow: [], mode: "auto", package: false }, parse(""))
+    assert_equal({ inputs: [], allow: [], mode: "auto", package: true }, parse("[package]\nname = \"x\"\n"))
   end
 
   def test_array

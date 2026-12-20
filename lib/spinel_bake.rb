@@ -26,6 +26,19 @@ module SpinelBake
   require_relative "spinel_bake/stage0"
   require_relative "spinel_bake/emit"
   require_relative "spinel_bake/tree"
+  require_relative "spinel_bake/cli"
+
+  # The root of the project of a file in `dir`: the nearest directory
+  # above it with spin.toml, or else `dir`.
+  def self.find_root(dir)
+    d = dir
+    loop do
+      return d if File.file?(File.join(d, "spin.toml"))
+      up = File.dirname(d)
+      return dir if up == d
+      d = up
+    end
+  end
 
   class Project
     attr_reader :root, :entry, :work
@@ -48,6 +61,7 @@ module SpinelBake
       end
       flags = [*(int_overflow ? ["--int-overflow=#{int_overflow}"] : []), *spinel_flags]
       @tc = Toolchain.new(spinel: spinel || ENV["SPINEL"] || "spinel", ruby: ruby || RbConfig.ruby, flags: flags)
+      @tc.use_spin(@root) if cfg[:package]
       @log = log.is_a?(Diagnostic::Reporter) ? log : Diagnostic::Reporter.new(log)
       @src = Sources.new(@root)
       # Each run has its own directory: two bakes of one project at once
@@ -71,16 +85,7 @@ module SpinelBake
     # Finds the marks, runs stage 0 and writes the baked tree. Returns the
     # baked constants.
     def bake
-      files = @src.load_order(@entry)
-      consts = files.flat_map { |f| Marks.marked(@src, f) }
-      raise Error.new("no constant has the mark `# spinel: bake`", code: "SB0101") if consts.empty?
-      marked = consts.map(&:file).uniq
-      if (out = marked.find { |f| !f.start_with?("#{@root}/") })
-        raise Error.new("the file of a baked constant must be under the root of the project",
-                        code: "SB0105", file: rel(out))
-      end
-      marked.each { |f| Marks.check_definitions(@src, f) }
-      stage0_files = marked.flat_map { |f| @src.load_order(f) }.uniq
+      consts, marked, stage0_files = marks
       Lint.check(@src, stage0_files, consts, @allow, @log)
       values = stage0.values(consts, marked, stage0_files)
       planner = Emit::Planner.new(mode: @mode, wasm32: @tc.flags.any? { |f| f.start_with?("--target=wasm32") })
@@ -91,6 +96,9 @@ module SpinelBake
       plans.each { |c, pl| @log.puts "spinel-bake: #{c.name}: #{pl.form}, #{pl.shape}" }
       consts
     end
+
+    # Whether a bake now would find stage 0 in the cache (Stage0#status).
+    def cache_status = stage0.status(*marks)
 
     # Compiles the original and the baked tree, runs both and CRuby on
     # both, and compares. Returns the common output.
@@ -114,8 +122,8 @@ module SpinelBake
     end
 
     # Times each constant assignment of one run, with the guard recording
-    # what each reads of the build machine, and lists the constants worth
-    # a mark.
+    # what each reads of the build machine. Returns [constant, ms, why not]
+    # for each; a candidate has no why.
     def suggest(args = [], min_ms: 1.0)
       dst = File.join(@run, "suggest")
       Tree.copy(@root, dst, skip_dirs)
@@ -152,24 +160,68 @@ module SpinelBake
         [c, times[c.name], why]
       end
       good, bad = rows.partition { |r| !r[2] }
+      good.sort_by { |r| -r[1] } + bad
+    end
+
+    def suggest_text(rows)
+      good, bad = rows.partition { |r| !r[2] }
       lines = ["candidates:"]
-      good.sort_by { |r| -r[1] }.each { |c, t, _| lines << format("  %10.3f ms  %s  %s", t, c.name, where(c)) }
+      good.each { |c, t, _| lines << format("  %10.3f ms  %s  %s", t, c.name, where(c)) }
       lines << "  (none)" if good.empty?
       lines << "not candidates:"
       bad.each { |c, t, why| lines << format("  %10s     %s  %s: %s", t ? format("%.3f ms", t) : "-", c.name, where(c), why) }
       lines.join("\n") + "\n"
     end
 
+    def suggest_json(rows)
+      rows.map do |c, t, why|
+        JSON.generate({ "name" => c.name, "file" => rel(c.file), "line" => c.line, "ms" => t&.round(3),
+                        "candidate" => !why, "reason" => why || nil }.compact)
+      end.join("\n") + "\n"
+    end
+
+    # Puts the mark on each candidate, bakes and checks. When the bake or
+    # the check fails, the files are put back as they were. Returns the
+    # constants marked.
+    def apply(rows, args = [])
+      good = rows.reject { |r| r[2] }.map(&:first)
+      return [] if good.empty?
+      old = good.map(&:file).uniq.to_h { |f| [f, File.binread(f)] }
+      good.group_by(&:file).each do |file, cs|
+        lines = old[file].lines
+        cs.sort_by { |c| -c.line }.each do |c|
+          lines.insert(c.line - 1, "#{indent(c)}# spinel: bake\n")
+        end
+        File.binwrite(file, lines.join)
+      end
+      begin
+        @src = Sources.new(@root)
+        bake
+        check(args)
+      rescue StandardError
+        old.each { |f, text| File.binwrite(f, text) }
+        @log.puts "spinel-bake: --apply: the marks are taken back"
+        raise
+      end
+      good
+    end
+
     private
 
-    def find_root(dir)
-      d = dir
-      loop do
-        return d if File.file?(File.join(d, "spin.toml"))
-        up = File.dirname(d)
-        return dir if up == d
-        d = up
+    def find_root(dir) = SpinelBake.find_root(dir)
+
+    # The marked constants, their files, and the files of stage 0.
+    def marks
+      files = @src.load_order(@entry)
+      consts = files.flat_map { |f| Marks.marked(@src, f) }
+      raise Error.new("no constant has the mark `# spinel: bake`", code: "SB0101") if consts.empty?
+      marked = consts.map(&:file).uniq
+      if (out = marked.find { |f| !f.start_with?("#{@root}/") })
+        raise Error.new("the file of a baked constant must be under the root of the project",
+                        code: "SB0105", file: rel(out))
       end
+      marked.each { |f| Marks.check_definitions(@src, f) }
+      [consts, marked, marked.flat_map { |f| @src.load_order(f) }.uniq]
     end
 
     def rel(path) = @src.rel(path)
@@ -246,6 +298,7 @@ module SpinelBake
 
     # Why `c` is not a candidate for a mark, or nil.
     def reason_not(c)
+      return "already marked" if Marks.marked(@src, c.file).any? { |m| m.node.equal?(c.node) }
       Marks.check_definitions(@src, c.file)
       hit = Lint.hits(c.node.value, @allow).find { |_, what| Lint::ARGS.include?(what) }
       hit && "reads #{hit[1]}"
