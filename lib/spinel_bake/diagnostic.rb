@@ -104,6 +104,10 @@ module SpinelBake
                     hint: "the guard of stage 0 stops the read if it runs; move it out of the file to quiet this",
                     text: "A warning: a file of stage 0 names ENV, Time.now, rand, Random, Dir.pwd or Dir.home. " \
                           "The guard stops the read only when stage 0 runs it." },
+      "SB0214" => { title: "[bake] allow names a variable that looks like a secret",
+                    hint: "read a secret at run time; a baked value is in the binary for anyone to read",
+                    text: "A warning: the name of an allowed variable has TOKEN, SECRET, PASSWORD or KEY in it. " \
+                          "The value of the build machine is written into the program." },
       "SB0301" => { title: "the value has no form to bake",
                     hint: "bake a value of nil, true, false, Integer, Float, String, Symbol, Array, Hash, Range " \
                           "or an object of the program",

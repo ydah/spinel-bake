@@ -170,7 +170,7 @@ mode = "auto"
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `inputs` | array of strings | `[]` | Globs of the files stage 0 may read, from the root. A directory (ending in `/`, or naming one) stands for all the files under it |
-| `allow` | array of strings | `[]` | `ENV:NAME`, `time`, `random` |
+| `allow` | array of strings | `[]` | `ENV:NAME`, `time`, `random`. A name with TOKEN, SECRET, PASSWORD or KEY in it gets a warning (SB0214): its value is baked into the binary |
 | `mode` | string | `"auto"` | How M0 writes values: `auto`, `literal`, `packed`, `marshal` (section 8) |
 
 An implementation MUST read `[bake]` strictly. An unknown key, a value of
@@ -218,6 +218,7 @@ places; the words may differ between the implementations.
 | SB0211 | the value holds a path of the build machine |
 | SB0212 | stage 0 raised |
 | SB0213 | the static check sees a read of the build machine |
+| SB0214 | [bake] allow names a variable that looks like a secret |
 | SB0301 | the value has no form to bake |
 | SB0302 | the value has a cycle |
 | SB0303 | a Hash with a default proc or compare_by_identity |

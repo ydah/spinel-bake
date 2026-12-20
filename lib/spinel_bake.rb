@@ -63,6 +63,9 @@ module SpinelBake
       @tc = Toolchain.new(spinel: spinel || ENV["SPINEL"] || "spinel", ruby: ruby || RbConfig.ruby, flags: flags)
       @tc.use_spin(@root) if cfg[:package]
       @log = log.is_a?(Diagnostic::Reporter) ? log : Diagnostic::Reporter.new(log)
+      @allow.grep(/\AENV:.*(?:TOKEN|SECRET|PASSWORD|KEY)/i).each do |a|
+        @log.warn("SB0214", "[bake] allow has #{a}: its value is baked into the program", file: "spin.toml")
+      end
       @src = Sources.new(@root)
       # Each run has its own directory: two bakes of one project at once
       # do not write over each other.
