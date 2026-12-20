@@ -14,6 +14,8 @@ require "rbconfig"
 module SpinelBake
   class Error < StandardError; end
 
+  require_relative "spinel_bake/config"
+
   MARK = /\A#\s*spinel:\s*bake\s*\z/
 
   # Calls that a file of definitions may make at the top level.
@@ -45,20 +47,6 @@ module SpinelBake
     end
   RUBY
 
-  # The [bake] table of spin.toml: inputs and allow, arrays of strings.
-  # ponytail: reads only `key = ["a", "b"]`, a TOML library when spin.toml
-  # grows more forms.
-  def self.read_config(path)
-    cfg = { inputs: [], allow: [] }
-    return cfg unless File.file?(path)
-    sec = File.read(path)[/^\[bake\]\s*\n(.*?)(?=^\[|\z)/m, 1] or return cfg
-    cfg.each_key do |key|
-      list = sec[/^\s*#{key}\s*=\s*\[(.*?)\]/m, 1] or next
-      cfg[key] = list.scan(/"([^"]*)"|'([^']*)'/).flatten.compact
-    end
-    cfg
-  end
-
   class Project
     attr_reader :root, :entry, :work
 
@@ -70,7 +58,7 @@ module SpinelBake
       @work = File.expand_path(work || File.join(@root, "build/bake"))
       FileUtils.mkdir_p(@work)
       @work = File.realpath(@work)
-      cfg = SpinelBake.read_config(File.join(@root, "spin.toml"))
+      cfg = Config.read(File.join(@root, "spin.toml"))
       @inputs = cfg[:inputs]
       @allow = cfg[:allow]
       @spinel = spinel || ENV["SPINEL"] || "spinel"
