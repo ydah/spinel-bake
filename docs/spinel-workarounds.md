@@ -38,8 +38,10 @@ README) has no entries: the oracle found no difference so far.
 - What we do instead: the core does not write a baked value as a literal.
   It writes `static const` data (the Marshal bytes, a static Array, the
   keys and values of a Hash of Strings to Integers), which clang reads in
-  seconds (`emit_baked_const`, `src/codegen_stmt.c` of the branch). The M0
-  tool of this repo still writes literals and is a prototype only.
+  seconds (`emit_baked_const`, `src/codegen_stmt.c` of the branch). M0
+  writes a big Array of Integers, Floats or Strings, and a big Hash of
+  Strings to Integers or Strings, packed: the bytes in one String literal,
+  unpacked at startup (`Emit::Packed`, `bench/bake/m0.md`).
 - What Spinel should change: build a big literal of constants from static
   data in a loop, as the core does for a baked Hash, instead of one
   statement per element (the Hash and Array literal emitters of
@@ -244,6 +246,26 @@ README) has no entries: the oracle found no difference so far.
   ydah/spinel#19 and matz/spinel#15297, which run
   `infer_global_const_types` again after the backstop types the empty
   Hash local and the returns are computed again.
+
+## W11 A Hash filled from an Array in a begin ending in `h.freeze` loses its values
+
+- Seen at: fd01ed5fb.
+- Symptom: in a module, a constant given a `begin` that fills a Hash from
+  the elements of an Array and ends in `h.freeze` holds 0 for the values
+  (or values of other pairs). The same code at the top level, or with
+  `h` after the freeze, is right.
+- Reproducer:
+
+  ```sh
+  printf 'module M\n  X = begin\n    vals = [5, 6]\n    h = {}\n    h["a"] = vals[0]\n    h["b"] = vals[1]\n    h.freeze\n  end\nend\np M::X\n' > r.rb
+  spinel r.rb -o r && ./r     # {"a" => 0, "b" => 0}; CRuby prints {"a" => 5, "b" => 6}
+  ```
+
+- What we do instead: the packed form freezes in a statement of its own
+  and ends in the local (`Packed#last`, `lib/spinel_bake/emit.rb`).
+- What Spinel should change: the value of `h.freeze` as the last
+  expression of the `begin` should be the Hash that the statements filled.
+- Status: open; not sent upstream.
 
 ## Fixed on fork branches
 

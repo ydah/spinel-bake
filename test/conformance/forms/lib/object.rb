@@ -5,7 +5,7 @@ class Pt
   end
 end
 
-module ErrObject
+module Obj
   # spinel: bake
   ORIGIN = Pt.new(0)
 end

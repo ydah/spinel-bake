@@ -13,6 +13,7 @@ parser = OptionParser.new do |o|
   o.on("--spinel CMD", "the spinel command (default $SPINEL, then spinel)") { |v| opts[:spinel] = v }
   o.on("--ruby CMD", "the CRuby of the oracle (default the ruby that runs this)") { |v| opts[:ruby] = v }
   o.on("--int-overflow MODE", "pass --int-overflow=MODE to spinel") { |v| opts[:int_overflow] = v }
+  o.on("--mode MODE", "auto, literal, packed or marshal (default: mode of [bake], then auto)") { |v| opts[:mode] = v }
   o.on("--check", "also compile both trees, run them with ARGS and compare (T5)") { mode = :check }
   o.on("--suggest", "time the constants of one run and list the candidates (T9)") { mode = :suggest }
 end

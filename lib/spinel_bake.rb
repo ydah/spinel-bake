@@ -9,6 +9,7 @@ require "open3"
 require "pathname"
 require "rbconfig"
 require "tmpdir"
+require "json"
 
 module SpinelBake
   require_relative "spinel_bake/version"
@@ -29,7 +30,8 @@ module SpinelBake
   class Project
     attr_reader :root, :entry, :work
 
-    def initialize(entry, work: nil, spinel: nil, ruby: nil, int_overflow: nil, spinel_flags: [], log: $stderr)
+    def initialize(entry, work: nil, spinel: nil, ruby: nil, int_overflow: nil, spinel_flags: [], mode: nil,
+                   log: $stderr)
       raise Error.new("no such file: #{entry}", code: "SB0404") unless File.file?(entry)
       @entry = File.realpath(entry)
       @root = find_root(File.dirname(@entry))
@@ -40,6 +42,10 @@ module SpinelBake
       cfg = Config.read(File.join(@root, "spin.toml"))
       @inputs = cfg[:inputs]
       @allow = cfg[:allow]
+      @mode = mode || cfg[:mode]
+      unless Config::MODES.include?(@mode)
+        raise Error.new("--mode: `#{@mode}` is not one of #{Config::MODES.join(', ')}", code: "SB0401")
+      end
       flags = [*(int_overflow ? ["--int-overflow=#{int_overflow}"] : []), *spinel_flags]
       @tc = Toolchain.new(spinel: spinel || ENV["SPINEL"] || "spinel", ruby: ruby || RbConfig.ruby, flags: flags)
       @log = log.is_a?(Diagnostic::Reporter) ? log : Diagnostic::Reporter.new(log)
@@ -77,12 +83,12 @@ module SpinelBake
       stage0_files = marked.flat_map { |f| @src.load_order(f) }.uniq
       Lint.check(@src, stage0_files, consts, @allow, @log)
       values = stage0.values(consts, marked, stage0_files)
-      code = consts.to_h do |c|
-        v = values[c]
-        [c, at(c) { Literal.new(v.frozen, c.name).emit(load_value(v, c), " " * c.node.location.start_column) }]
-      end
+      planner = Emit::Planner.new(mode: @mode, wasm32: @tc.flags.any? { |f| f.start_with?("--target=wasm32") })
+      plans = consts.to_h { |c| [c, at(c) { planner.plan(c, values[c], indent(c)) }] }
       Tree.copy(@root, run_baked, skip_dirs) { |r| input?(r) }
-      Tree.write(@src, run_baked, code)
+      Tree.write(@src, run_baked, plans.transform_values(&:code))
+      plans = check_kinds(plans, values, planner)
+      plans.each { |c, pl| @log.puts "spinel-bake: #{c.name}: #{pl.form}, #{pl.shape}" }
       consts
     end
 
@@ -191,10 +197,51 @@ module SpinelBake
       raise Error.new(e.text, code: e.code, file: rel(c.file), line: c.line, hint: e.hint)
     end
 
-    def load_value(v, c)
-      Marshal.load(v.bytes)
-    rescue ArgumentError, TypeError => e
-      raise Error.new("#{c.name}: the value has no Ruby literal (#{e.message})", code: "SB0301")
+    def indent(c) = " " * c.node.location.start_column
+
+    # A packed constant must keep the kind that spinel gives the constant
+    # of the original source (spinel --emit-types): a wider one makes the
+    # code that reads it box the values. A small value goes back to a
+    # literal; a big one stops with both kinds.
+    def check_kinds(plans, values, planner)
+      packed = plans.select { |_, pl| pl.form == :packed }
+      return plans if packed.empty?
+      want = kinds(@entry, @root)
+      got = kinds(File.join(run_baked, rel(@entry)), run_baked)
+      back = {}
+      packed.each_key do |c|
+        w = want[[rel(c.file), c.name]]
+        g = got[[rel(c.file), c.name]]
+        next if w.nil? || g == w || w.start_with?("poly")
+        if Emit.items(Marshal.load(values[c].bytes)) < Emit::LITERAL_MAX_ITEMS
+          back[c] = at(c) { planner.literal(c, values[c], indent(c)) }
+        else
+          raise Error.new("#{c.name}: the packed form gives the constant the kind #{g}, the original #{w}",
+                          code: "SB0305", file: rel(c.file), line: c.line)
+        end
+      end
+      return plans if back.empty?
+      plans = plans.merge(back)
+      Tree.write(@src, run_baked, plans.transform_values(&:code))
+      plans
+    end
+
+    # The kinds that spinel --emit-types gives the constant assignments of
+    # the program of `entry`: [file, full name] => kind.
+    def kinds(entry, base)
+      json = File.join(@run, "types-#{File.basename(base)}.json")
+      @tc.compile(entry, json, "--emit-types")
+      src = Sources.new(base)
+      by_file = JSON.parse(File.read(json))["types"].select { |t| t["kind"] == "ConstantWriteNode" }
+                    .group_by { |t| File.expand_path(t["file"]) }
+      by_file.each_with_object({}) do |(file, ts), out|
+        next unless file.start_with?("#{base}/")
+        at = ts.to_h { |t| [[t["line"], t["name"]], t["type"]] }
+        src.top_consts(file).each do |c|
+          kind = at[[c.line, c.name.split("::").last]]
+          out[[src.rel(file), c.name]] = kind if kind
+        end
+      end
     end
 
     # Why `c` is not a candidate for a mark, or nil.

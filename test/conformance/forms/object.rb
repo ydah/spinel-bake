@@ -1,3 +1,3 @@
-# bake-impl-core: xfail the core bakes an object (method 1)
-require_relative "lib/err_object"
-p ErrObject::ORIGIN.x
+# bake-baked: Obj::ORIGIN
+require_relative "lib/object"
+p Obj::ORIGIN.x

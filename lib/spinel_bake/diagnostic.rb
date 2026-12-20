@@ -108,12 +108,13 @@ module SpinelBake
                     hint: "bake a value of nil, true, false, Integer, Float, String, Symbol, Array, Hash, Range " \
                           "or an object of the program",
                     text: "The value holds an object that Marshal cannot write, such as a Proc or an IO." },
-      "SB0302" => { title: "the value shares an object or has a cycle",
+      "SB0302" => { title: "the value has a cycle",
                     hint: "use mode = \"auto\" or \"marshal\" in [bake] of spin.toml",
-                    text: "A literal cannot write one object twice. The marshal form keeps the sharing." },
-      "SB0303" => { title: "a Hash with a default or compare_by_identity",
+                    text: "A literal cannot write an object that holds itself. The marshal form keeps the cycle." },
+      "SB0303" => { title: "a Hash with a default proc or compare_by_identity",
                     hint: "use mode = \"auto\" or \"marshal\" in [bake] of spin.toml",
-                    text: "A Hash literal has no default and compares by eql?. The marshal form keeps both." },
+                    text: "A Hash literal has no default proc and compares by eql?. The marshal form keeps " \
+                          "compare_by_identity; Marshal cannot write a Proc." },
       "SB0304" => { title: "the frozen? flags of stage 0 do not match the value",
                     hint: "report it with the value; it is a bug of spinel-bake or of spinel",
                     text: "Stage 0 writes the frozen? flag of each object of the value in the order of a walk. " \
@@ -129,10 +130,6 @@ module SpinelBake
                     hint: "use mode = \"auto\" or \"marshal\" in [bake] of spin.toml",
                     text: "mode = \"literal\" or \"packed\" was asked for a value that the form cannot write, " \
                           "such as an object of the program." },
-      "SB0308" => { title: "an object of the value is only partly frozen",
-                    hint: "freeze the whole value, or none of it",
-                    text: "The marshal form freezes the Arrays, Hashes and Strings of a value by its walk, which " \
-                          "does not go into the instance variables of an object." },
       "SB0401" => { title: "spin.toml cannot be read",
                     hint: "write [bake] as docs/spec.md shows",
                     text: "[bake] takes inputs (an array of strings), allow (an array of strings) and mode (a " \
