@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # Measures the examples: the build time, the binary size and the startup
-# time of the original source, the baked tree of spinel-bake (M0, Ruby
-# literals), and, with SPINEL_CORE, the build of the core (`# spinel: bake`
+# time of the original source, the baked tree of spinel-bake (M0: Ruby
+# literals, and --mode=auto, which packs a big value), and, with SPINEL_CORE, the build of the core (`# spinel: bake`
 # in the compiler, branch build-time-init of the fork, --bake-mode=auto).
 #
 # Usage: ruby bench/bake/measure.rb SPINEL [SPINEL_CORE]
@@ -57,10 +57,14 @@ cases.each do |ex, words|
   b = timed(SPINEL, File.join(src, "app.rb"), "-o", "#{out}/orig")
   rows << row(name, "original", b, "#{out}/orig", src)
   if ex != "dict" || words <= LITERAL_MAX
-    t0 = timed(RbConfig.ruby, TOOL, "--spinel", SPINEL, "-o", "#{out}/m0", File.join(src, "app.rb"))
+    t0 = timed(RbConfig.ruby, TOOL, "--spinel", SPINEL, "--mode", "literal", "-o", "#{out}/m0",
+               File.join(src, "app.rb"))
     b = timed(SPINEL, "#{out}/m0/baked/app.rb", "-o", "#{out}/lit")
     rows << row(name, "M0 literal", t0 + b, "#{out}/lit", "#{out}/m0/baked")
   end
+  t0 = timed(RbConfig.ruby, TOOL, "--spinel", SPINEL, "-o", "#{out}/auto", File.join(src, "app.rb"))
+  b = timed(SPINEL, "#{out}/auto/baked/app.rb", "-o", "#{out}/packed")
+  rows << row(name, "M0 auto", t0 + b, "#{out}/packed", "#{out}/auto/baked")
   next unless CORE
   env = { "SPINEL_CACHE_DIR" => File.join(WORK, "cache") }
   b = timed(env, CORE, File.join(src, "app.rb"), "-o", "#{out}/m1", "--bake-input=data/*")
