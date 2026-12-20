@@ -227,7 +227,7 @@ module SpinelBake
           frozen?(v) ? "#{str(v)}.freeze" : "+#{str(v)}"
         when Array
           lit = list(v.map { |e| expr(e, "#{ind}  ") }, ind, "[", "]")
-          frozen?(v) ? "#{lit}.freeze" : lit
+          freeze(v, lit)
         when Hash
           if v.default_proc || v.compare_by_identity?
             raise Error.new("#{@name}: a Hash with a default proc or compare_by_identity has no literal",
@@ -236,13 +236,21 @@ module SpinelBake
           pairs = v.map { |k, x| "#{expr(k, "#{ind}  ", key: true)} => #{expr(x, "#{ind}  ")}" }
           lit = list(pairs, ind, "{", "}")
           lit = "Hash.new(#{expr(v.default, ind)}).merge!(#{lit})" unless v.default.nil?
-          frozen?(v) ? "#{lit}.freeze" : lit
+          freeze(v, lit)
         when Range
           ends = [v.begin, v.end].map { |e| e.is_a?(Float) ? Literal.float(e) : e.inspect }
           "(#{ends[0]}#{v.exclude_end? ? '...' : '..'}#{ends[1]})"
         else
           raise Error.new("#{@name}: a #{v.class} has no Ruby literal", code: "SB0301")
         end
+      end
+
+      # CRuby answers one shared object for each of `[].freeze` and
+      # `{}.freeze`: an empty frozen Array or Hash is a copy, so that two of
+      # them stay two objects.
+      def freeze(v, lit)
+        return lit unless frozen?(v)
+        v.empty? && lit.size == 2 ? "#{lit}.dup.freeze" : "#{lit}.freeze"
       end
 
       def self.float(v)

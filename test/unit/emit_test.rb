@@ -56,6 +56,13 @@ class EmitTest < Minitest::Test
     assert_same got[0], got[2]["k"]
   end
 
+  # Fuzz seed 69: CRuby shares the object of `{}.freeze`.
+  def test_empty_frozen_containers_stay_apart
+    got = eval(round([{}.freeze, {}.freeze, [].freeze, [].freeze]).code)
+    refute_same got[0], got[1]
+    refute_same got[2], got[3]
+  end
+
   def test_a_cycle_is_marshal
     a = [1]
     a << a
