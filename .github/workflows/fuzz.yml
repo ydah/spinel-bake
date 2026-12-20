@@ -1,0 +1,41 @@
+name: Fuzz
+
+# The differential fuzz of the bake (test/fuzz/run.rb), each night: 200
+# seeds in four shards, each shard plain and under the checks of the GC.
+# The seeds move each day; a failure prints its seed, which
+# `make fuzz START=SEED SEEDS=1` runs again.
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+        gc: [plain, stress]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+      - name: Build spinel at SPINEL_COMMIT
+        run: make deps MAKEFLAGS="-j$(getconf _NPROCESSORS_ONLN)"
+      - name: Fuzz
+        env:
+          SHARD: ${{ matrix.shard }}
+          GC: ${{ matrix.gc }}
+        run: |
+          start=$(( ($(date +%s) / 86400 % 1000) * 200 + SHARD * 50 + 1 ))
+          if [ "$GC" = stress ]; then export SPINEL_GC_VERIFY=1 SPINEL_GC_STRESS=2; fi
+          make fuzz START="$start" SEEDS=50

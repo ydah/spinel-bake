@@ -20,6 +20,9 @@ make test
   give the rest. The shape is the shape of the tests of spinel, so that
   they can move there; the compiler's implementation runs the same cases
   (`make conformance-core`).
+- A change of how a value is written runs the fuzz too (`make fuzz`, 20
+  seeds; CI runs 200 each night). It compares CRuby with the baked
+  program in each mode.
 - Write comments, commit messages and documents in English, in ASCII, in
   short sentences.
 - Keep one topic in one pull request. Move the pin of spinel in a commit

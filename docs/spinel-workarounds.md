@@ -267,6 +267,28 @@ README) has no entries: the oracle found no difference so far.
   expression of the `begin` should be the Hash that the statements filled.
 - Status: open; not sent upstream.
 
+## W12 A constant given a method's empty local is defined nowhere
+
+- Seen at: fd01ed5fb, by the fuzz (`test/fuzz/run.rb`).
+- Symptom: `uninitialized constant X: defined nowhere in the program`, at
+  compile time as a warning and at run time as a NameError, when the
+  constant is given a method that answers a local holding `[]` or `{}`.
+  A method that answers the literal itself is right. It is near W10: the
+  kind of the empty local is not known when the constant is typed.
+- Reproducer:
+
+  ```sh
+  printf 'def make\n  v = {}\n  v.freeze\nend\nX = make\np X\n' > r.rb
+  spinel r.rb -o r && ./r     # NameError; CRuby prints {}
+  ```
+
+- What we do instead: nothing in the bake. Stage 0 fails on such a value
+  (SB0212) as the program itself would; the fuzz skips a seed whose
+  program spinel runs unlike CRuby before any bake.
+- What Spinel should change: as W10, type the constant after the empty
+  local has its kind.
+- Status: open; not sent upstream.
+
 ## Fixed on fork branches
 
 These are changes on `build-time-init` that are the fix in Spinel, not a
