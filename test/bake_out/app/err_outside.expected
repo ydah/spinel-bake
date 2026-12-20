@@ -1,1 +1,1 @@
-spinel-bake: ../shared/shared.rb: the file of a baked constant must be under the root of the project; put spin.toml in a directory above both
+spinel-bake: ../shared/shared.rb: error[SB0105]: the file of a baked constant must be under the root of the project

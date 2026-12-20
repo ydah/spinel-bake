@@ -63,10 +63,10 @@ module SpinelBake
       def check(cfg)
         cfg[:allow].each do |a|
           next if a.match?(ALLOW)
-          raise ParseError, "#{@name}: [bake] allow: `#{a}` is not ENV:NAME, time or random"
+          raise ParseError.new("[bake] allow: `#{a}` is not ENV:NAME, time or random", code: "SB0401", file: @name)
         end
         unless MODES.include?(cfg[:mode])
-          raise ParseError, "#{@name}: [bake] mode: `#{cfg[:mode]}` is not one of #{MODES.join(', ')}"
+          raise ParseError.new("[bake] mode: `#{cfg[:mode]}` is not one of #{MODES.join(', ')}", code: "SB0401", file: @name)
         end
         cfg
       end
@@ -201,7 +201,7 @@ module SpinelBake
         line = @s[0...pos].count("\n") + 1
         col = pos - (@s.rindex("\n", pos - 1) || -1)
         col = 1 if pos.zero?
-        raise ParseError, "#{@name}:#{line}:#{col}: #{msg}"
+        raise ParseError.new(msg, code: "SB0401", file: @name, line: line, column: col)
       end
     end
   end

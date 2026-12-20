@@ -95,7 +95,7 @@ _, e, = bake("--bogus", File.join(ROOT, "test/bake/kana.rb"))
 check("an unknown option", e, "spinel-bake: invalid option: --bogus\n")
 _, e, = Open3.capture3(RbConfig.ruby, TOOL, "--spinel", "/nonexistent/spinel",
                        "-o", File.join(WORK, "nospinel"), File.join(ROOT, "test/bake/kana.rb"))
-check("no spinel", e, "spinel-bake: No such file or directory - /nonexistent/spinel\n")
+check("no spinel", e.lines.first, "spinel-bake: error[SB0403]: no such program: /nonexistent/spinel\n")
 
 FileUtils.rm_rf(WORK)
 puts "#{$pass} passed, #{$fail} failed"

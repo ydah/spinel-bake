@@ -14,9 +14,8 @@ require "tmpdir"
 require "json"
 
 module SpinelBake
-  class Error < StandardError; end
-
   require_relative "spinel_bake/version"
+  require_relative "spinel_bake/diagnostic"
   require_relative "spinel_bake/config"
   require_relative "spinel_bake/toolchain"
 
@@ -31,8 +30,9 @@ module SpinelBake
   # Reads that make the value depend on the build machine (design, T3).
   ENV_CONSTS = { ENV: "ENV", ARGV: "ARGV", Random: "Random" }.freeze
   ENV_GVARS = { "$0": "$0", "$PROGRAM_NAME": "$PROGRAM_NAME", "$*": "$*" }.freeze
-  # The reads that [bake] allow can let through.
-  ALLOWABLE = %w[ENV Time.now rand srand Random].freeze
+  READ_CODES = { "ENV" => "SB0202", "Time.now" => "SB0203", "rand" => "SB0204", "srand" => "SB0204",
+                 "Random" => "SB0204", "Dir.pwd" => "SB0205", "Dir.getwd" => "SB0205", "Dir.home" => "SB0205",
+                 "ARGV" => "SB0206", "$0" => "SB0206", "$PROGRAM_NAME" => "SB0206", "$*" => "SB0206" }.freeze
 
   Const = Struct.new(:name, :file, :node)
 
@@ -55,7 +55,7 @@ module SpinelBake
     attr_reader :root, :entry, :work
 
     def initialize(entry, work: nil, spinel: nil, ruby: nil, int_overflow: nil, log: $stderr)
-      raise Error, "no such file: #{entry}" unless File.file?(entry)
+      raise Error.new("no such file: #{entry}", code: "SB0404") unless File.file?(entry)
       @entry = File.realpath(entry)
       @root = find_root(File.dirname(@entry))
       # Real paths: spinel resolves require_relative from the real path.
@@ -93,11 +93,11 @@ module SpinelBake
     def bake
       files = load_order(@entry)
       consts = files.flat_map { |f| marked_consts(f) }
-      raise Error, "no constant has the mark `# spinel: bake`" if consts.empty?
+      raise Error.new("no constant has the mark `# spinel: bake`", code: "SB0101") if consts.empty?
       marked = consts.map(&:file).uniq
       if (out = marked.find { |f| !f.start_with?("#{@root}/") })
-        raise Error, "#{rel(out)}: the file of a baked constant must be under the root of the project; " \
-                     "put spin.toml in a directory above both"
+        raise Error.new("the file of a baked constant must be under the root of the project",
+                        code: "SB0105", file: rel(out))
       end
       marked.each { |f| check_definitions(f) }
       stage0_files = marked.flat_map { |f| load_order(f) }.uniq
@@ -122,8 +122,8 @@ module SpinelBake
       ref = outs["spinel, baked"]
       outs.each do |who, out|
         next if out == ref
-        raise Error, "the output of #{who} differs from the baked binary:\n" \
-                     "--- #{who}\n#{out[0]}--- spinel, baked\n#{ref[0]}"
+        raise Error.new("the output of #{who} differs from the baked binary\n" \
+                        "--- #{who}\n#{out[0]}--- spinel, baked\n#{ref[0]}", code: "SB0501")
       end
       ref[0]
     end
@@ -176,6 +176,14 @@ module SpinelBake
 
     def rel(path) = Pathname(path).relative_path_from(@root).to_s
     def where(c) = "#{rel(c.file)}:#{c.node.location.start_line}"
+
+    # Runs the block and puts the place of `c` on an error that has none.
+    def at(c)
+      yield
+    rescue Error => e
+      raise if e.file || !e.code
+      raise Error.new(e.text, code: e.code, file: rel(c.file), line: c.node.location.start_line, hint: e.hint)
+    end
     def baked_root = File.join(@work, "baked")
     def run_baked = File.join(@run, "baked")
 
@@ -184,7 +192,7 @@ module SpinelBake
         res = Prism.parse_file(file)
         unless res.success?
           e = res.errors.first
-          raise Error, "#{rel(file)}:#{e.location.start_line}: #{e.message}"
+          raise Error.new(e.message, code: "SB0107", file: rel(file), line: e.location.start_line)
         end
         res
       end
@@ -217,13 +225,14 @@ module SpinelBake
       marks = res.comments.select { |c| c.location.slice.strip.match?(MARK) }
       return [] if marks.empty?
       if (t = marks.find(&:trailing?))
-        raise Error, "#{rel(file)}:#{t.location.start_line}: `# spinel: bake` must be on a line of its own"
+        raise Error.new("`# spinel: bake` must be on a line of its own", code: "SB0102", file: rel(file), line: t.location.start_line)
       end
       lines = marks.map { |c| c.location.start_line }
       by_line = top_consts(file).to_h { |c| [c.node.location.start_line, c] }
       lines.map do |l|
         by_line[l + 1] or
-          raise Error, "#{rel(file)}:#{l + 1}: `# spinel: bake` must come right before a constant assignment"
+          raise Error.new("`# spinel: bake` must come right before a constant assignment",
+                          code: "SB0103", file: rel(file), line: l + 1)
       end
     end
 
@@ -258,8 +267,7 @@ module SpinelBake
     def check_definitions(file)
       bad = first_non_def(stmts(tree(file).value.statements))
       return unless bad
-      raise Error, "#{rel(file)}:#{bad.location.start_line}: not a definition; " \
-                   "move the baked constant to a file of definitions only"
+      raise Error.new("not a definition", code: "SB0104", file: rel(file), line: bad.location.start_line)
     end
 
     def first_non_def(list)
@@ -284,7 +292,7 @@ module SpinelBake
       hit = env_hits(c.node.value).first
       hit && "reads #{hit[1]}"
     rescue Error => e
-      e.message
+      e.code ? "#{[e.file, e.line].compact.join(':')}: #{e.text} (#{e.code})" : e.message
     end
 
     # T3: refuse the values of the build machine in the files of stage 0.
@@ -296,8 +304,8 @@ module SpinelBake
               node.location.end_offset <= k.node.location.end_offset
           end
           who = c ? c.name : "a file of stage 0"
-          how = ALLOWABLE.include?(what) ? "allow it in [bake] allow of spin.toml, or do not bake it" : "do not bake it"
-          raise Error, "#{rel(file)}:#{node.location.start_line}: #{who} reads #{what} at build time; #{how}"
+          raise Error.new("#{who} reads #{what} at build time", code: READ_CODES.fetch(what),
+                                                                 file: rel(file), line: node.location.start_line)
         end
       end
     end
@@ -376,10 +384,10 @@ module SpinelBake
         # ponytail: finds the root in the bytes only, not the home or another
         # path of the build machine.
         if File.binread(File.join(cache, "#{i}.marshal")).include?(@root)
-          raise Error, "#{c.name}: the value holds the path of the project on the build machine; " \
-                       "compute the path at run time, or do not bake it"
+          raise Error.new("#{c.name}: the value holds the path of the project on the build machine",
+                          code: "SB0211", file: rel(c.file), line: c.node.location.start_line)
         end
-        [c, [load_value(cache, i, c.name), File.read(File.join(cache, "#{i}.frozen"))]]
+        [c, [at(c) { load_value(cache, i, c.name) }, File.read(File.join(cache, "#{i}.frozen"))]]
       end
     end
 
@@ -403,15 +411,15 @@ module SpinelBake
         FileUtils.mkdir_p(out)
         o, e, st = Open3.capture3(bin, out, chdir: @root)
         e = e.gsub("#{@root}/", "")
-        raise Error, "stage 0 failed: #{e}" unless st.success?
+        raise Error.new("stage 0 failed: #{e}", code: "SB0212") unless st.success?
         (o + e).each_line { |l| @log.puts "bake0: #{l}" } if r == "run1"
         out
       end
       unless @allow.include?("time") || @allow.include?("random")
         consts.each_index do |i|
           next if %w[marshal frozen].all? { |x| same_file?(runs, "#{i}.#{x}") }
-          raise Error, "stage 0 gave two values for #{consts[i].name} in two runs; " \
-                       "the value depends on something that is not an input"
+          raise Error.new("stage 0 gave two values for #{consts[i].name} in two runs", code: "SB0210",
+                          file: rel(consts[i].file), line: consts[i].node.location.start_line)
         end
       end
       oracle(dir, consts, runs[0])
@@ -425,8 +433,7 @@ module SpinelBake
     def load_value(dir, i, name)
       Marshal.load(File.binread(File.join(dir, "#{i}.marshal")))
     rescue ArgumentError, TypeError => e
-      raise Error, "#{name}: the value has no Ruby literal (#{e.message}); M0 bakes nil, true, false, " \
-                   "Integer, Float, String, Symbol, Array, Hash and Range"
+      raise Error.new("#{name}: the value has no Ruby literal (#{e.message})", code: "SB0301")
     end
 
     def same_file?(dirs, name) = dirs.map { |d| File.binread(File.join(d, name)) }.uniq.size == 1
@@ -437,16 +444,16 @@ module SpinelBake
       FileUtils.rm_rf(out)
       FileUtils.mkdir_p(out)
       _o, e, st = Open3.capture3(@ruby, "--enable-frozen-string-literal", File.join(dir, "bake0.rb"), out, chdir: @root)
-      raise Error, "stage 0 failed under CRuby: #{e.lines.first&.chomp}\n#{e}" unless st.success?
+      raise Error.new("stage 0 failed under CRuby: #{e.lines.first&.chomp}\n#{e}", code: "SB0504") unless st.success?
       consts.each_index do |i|
         # The dumps of CRuby compare, as == does not: NaN, and 0.0 and -0.0.
-        a, b = [spinel_out, out].map { |d| Marshal.dump(load_value(d, i, consts[i].name)) }
+        a, b = [spinel_out, out].map { |d| Marshal.dump(at(consts[i]) { load_value(d, i, consts[i].name) }) }
         fa, fb = [spinel_out, out].map { |d| File.read(File.join(d, "#{i}.frozen")) }
         next if a == b && fa == fb
         what = a == b ? "frozen? flags #{fa} and #{fb}" : "values"
         known = known_mismatch(consts[i].name)
         msg = "oracle: #{consts[i].name}: spinel and CRuby give different #{what}"
-        raise Error, msg unless known
+        raise Error.new(msg, code: a == b ? "SB0503" : "SB0502") unless known
         @log.puts "spinel-bake: #{msg} (known: #{known})"
       end
     end
@@ -462,8 +469,10 @@ module SpinelBake
       FileUtils.mkdir_p(File.dirname(out))
       cmd = [@tc.spinel, src, "-o", out, *@tc.flags]
       o, e, st = Open3.capture3(*cmd)
-      raise Error, "spinel failed on #{src}:\n#{o}#{e}" unless st.success?
+      raise Error.new("spinel failed on #{src}\n#{o}#{e}", code: "SB0402") unless st.success?
       out
+    rescue Errno::ENOENT, Errno::EACCES
+      raise Error.new("no such program: #{@tc.spinel}", code: "SB0403")
     end
 
     def capture(*cmd, chdir: Dir.pwd)
@@ -479,7 +488,7 @@ module SpinelBake
         cs.sort_by { |c| -c.node.value.location.start_offset }.each do |c|
           v = c.node.value.location
           value, frozen = values[c]
-          lit = Literal.new(frozen, c.name).emit(value, " " * c.node.location.start_column)
+          lit = at(c) { Literal.new(frozen, c.name).emit(value, " " * c.node.location.start_column) }
           # The body of a heredoc comes after the line of the value: it goes too.
           tail = heredoc_end(c.node.value)
           src[src.index("\n", v.end_offset) + 1...tail] = "" if tail > v.end_offset
@@ -543,7 +552,7 @@ module SpinelBake
       when Hash
         once(v)
         if v.default || v.default_proc || v.compare_by_identity?
-          raise Error, "#{@name}: a Hash with a default or compare_by_identity has no literal"
+          raise Error.new("#{@name}: a Hash with a default or compare_by_identity has no literal", code: "SB0303")
         end
         pairs = v.map { |k, x| "#{emit(k, "#{ind}  ", key: true)} => #{emit(x, "#{ind}  ")}" }
         lit = list(pairs, ind, "{", "}")
@@ -552,18 +561,17 @@ module SpinelBake
         ends = [v.begin, v.end].map { |e| e.is_a?(Float) ? float(e) : e.inspect }
         "(#{ends[0]}#{v.exclude_end? ? '...' : '..'}#{ends[1]})"
       else
-        raise Error, "#{@name}: a #{v.class} has no Ruby literal; M0 bakes nil, true, false, " \
-                     "Integer, Float, String, Symbol, Array, Hash and Range"
+        raise Error.new("#{@name}: a #{v.class} has no Ruby literal", code: "SB0301")
       end
     rescue StopIteration
-      raise Error, "#{@name}: the frozen? flags of stage 0 do not match the value"
+      raise Error.new("#{@name}: the frozen? flags of stage 0 do not match the value", code: "SB0304")
     end
 
     private
 
     def once(v)
       if @seen[v]
-        raise Error, "#{@name}: the value shares an object or has a cycle; M0 cannot write it as a literal"
+        raise Error.new("#{@name}: the value shares an object or has a cycle", code: "SB0302")
       end
       @seen[v] = true
     end

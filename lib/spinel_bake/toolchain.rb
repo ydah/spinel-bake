@@ -29,7 +29,7 @@ module SpinelBake
                  ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).map { |d| File.join(d, @spinel) }
                     .find { |f| File.file?(f) && File.executable?(f) }
                end
-        raise Errno::ENOENT, @spinel unless path && File.file?(path)
+        raise Error.new("no such program: #{@spinel}", code: "SB0403") unless path && File.file?(path)
         File.realpath(path)
       end
     end
@@ -69,8 +69,10 @@ module SpinelBake
 
     def run(*cmd)
       o, e, st = Open3.capture3(*cmd)
-      raise Error, "#{cmd.first} failed: #{e.lines.first&.chomp}" unless st.success?
+      raise Error.new("#{cmd.first} failed: #{e.lines.first&.chomp}", code: "SB0402") unless st.success?
       o
+    rescue Errno::ENOENT, Errno::EACCES
+      raise Error.new("no such program: #{cmd.first}", code: "SB0403")
     end
   end
 end

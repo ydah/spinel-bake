@@ -1,1 +1,1 @@
-spinel-bake: lib/err_singleton.rb:4: `# spinel: bake` must come right before a constant assignment
+spinel-bake: lib/err_singleton.rb:4: error[SB0103]: `# spinel: bake` must come right before a constant assignment

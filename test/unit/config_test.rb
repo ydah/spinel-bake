@@ -7,7 +7,9 @@ class ConfigTest < Minitest::Test
   def parse(text) = SpinelBake::Config.parse(text)
 
   def error(text)
-    assert_raises(SpinelBake::Config::ParseError) { parse(text) }.message
+    e = assert_raises(SpinelBake::Config::ParseError) { parse(text) }
+    assert_equal "SB0401", e.code
+    [e.line, e.column, e.text].compact.join(":")
   end
 
   def test_defaults
@@ -29,12 +31,12 @@ class ConfigTest < Minitest::Test
   end
 
   def test_not_an_array
-    assert_equal "spin.toml:2:10: `inputs` is an array of strings, such as inputs = [\"a\"]",
+    assert_equal "2:10:`inputs` is an array of strings, such as inputs = [\"a\"]",
                  error("[bake]\ninputs = \"data/*\"\n")
   end
 
   def test_unknown_key
-    assert_match(/\Aspin\.toml:2:1: unknown key `allows` in \[bake\]/, error("[bake]\nallows = [\"time\"]\n"))
+    assert_match(/\A2:1:unknown key `allows` in \[bake\]/, error("[bake]\nallows = [\"time\"]\n"))
   end
 
   def test_escape
@@ -54,6 +56,6 @@ class ConfigTest < Minitest::Test
     assert_match(/does not end/, error("[bake]\ninputs = [\"a]\n"))
     assert_match(/one key = value/, error("[bake]\ninputs = [] x\n"))
     assert_match(/subtables/, error("[bake.const]\n"))
-    assert_match(/2:15: expected , or \]/, error("[bake]\ninputs = [\"a\" \"b\"]\n"))
+    assert_match(/2:15:expected , or \]/, error("[bake]\ninputs = [\"a\" \"b\"]\n"))
   end
 end
