@@ -18,4 +18,12 @@ module Shared
 
   # spinel: bake
   COUNTS = Hash.new(0).merge!("a" => 1)
+
+  def self.strs
+    s = +"x"
+    [s, s, +"x"]
+  end
+
+  # spinel: bake
+  STRS = strs
 end
