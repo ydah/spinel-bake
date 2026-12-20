@@ -67,6 +67,14 @@ Dir.mktmpdir do |dir|
   check("cache: miss, hit, miss after an input change", runs.inspect + "\n", "[false, true, false]\n")
 end
 
+# Two bakes of one project at once: both succeed, and stage 0 runs once.
+Dir.mktmpdir do |dir|
+  FileUtils.cp_r(File.join(ROOT, "test/bake/."), dir)
+  res = 2.times.map { Thread.new { bake("-o", File.join(dir, "build/bake"), "--check", File.join(dir, "kana.rb")) } }.map(&:value)
+  ran = res.count { |_, e, _| !e.include?("stage 0: cached") }
+  check("two bakes at once", [res.map { |_, _, ok| ok }, ran].inspect + "\n", "[[true, true], 1]\n")
+end
+
 # T9: --suggest.
 o, e, = bake("-o", File.join(WORK, "suggest"), "--suggest", File.join(ROOT, "test/suggest/app.rb"))
 got = (o + e).gsub(/^ +(?:[\d.]+ ms|-) +/, "  ")

@@ -49,12 +49,12 @@ entry there for each new workaround.
 
 | Symptom | Cause | What to do |
 |---|---|---|
-| `stage 0 failed` with a NoMethodError or a compile error in `bake0.rb` | spinel no longer compiles a method stage 0 uses (`Marshal.dump`, `File.binwrite`, `is_a?`, `frozen?`) | Reduce `build/bake/bake0/bake0.rb` and report it to spinel. Change the template `FROZEN_WALK` or the dump lines of `lib/spinel_bake.rb` meanwhile |
+| `stage 0 failed` with a NoMethodError or a compile error in `bake0.rb` | spinel no longer compiles a method stage 0 uses (`Marshal.dump`, `File.binwrite`, `is_a?`, `frozen?`) | Reduce `build/bake/run/RUN/stage0/bake0.rb` (a failed run keeps its directory) and report it to spinel. Change the template `FROZEN_WALK` or the dump lines of `lib/spinel_bake.rb` meanwhile |
 | `oracle: NAME: spinel and CRuby give different values` | A builtin method or `Marshal.dump` of spinel answers differently from CRuby | Make the smallest right side that differs, report it to spinel with `spinel diff`, and add `NAME<TAB>reason` to `oracle_known.txt` of the project to go on |
 | `oracle: ... different frozen? flags` | spinel freezes a value CRuby does not, or the reverse | As above |
 | `the output of spinel, baked differs` | A literal compiles to another value than the one stage 0 computed | Compare the literal in `build/bake/baked` with CRuby's value; a wrong literal is a bug here, a right one a bug of spinel |
 | `spinel failed on ...` for the baked tree | spinel refuses a literal (a mix of kinds, a very large one) | Report it; do not bake that constant meanwhile |
-| The suggest test lists no times | spinel changed `$stderr.puts` or `Process.clock_gettime` | Check `build/bake/suggest` by hand |
+| The suggest test lists no times | spinel changed `$stderr.puts` or `Process.clock_gettime` | Check `build/bake/run/RUN/suggest` of a failed run by hand |
 
 ## Releasing a change
 

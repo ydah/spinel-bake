@@ -10,6 +10,7 @@ require "digest"
 require "open3"
 require "pathname"
 require "rbconfig"
+require "tmpdir"
 
 module SpinelBake
   class Error < StandardError; end
@@ -66,6 +67,22 @@ module SpinelBake
       @int_overflow = int_overflow
       @log = log
       @trees = {}
+      # Each run has its own directory: two bakes of one project at once
+      # do not write over each other.
+      FileUtils.mkdir_p(File.join(@work, "run"))
+      @run = Dir.mktmpdir("run-", File.join(@work, "run"))
+    end
+
+    # Puts the baked tree of this run in place of work/baked and removes
+    # the directory of the run. A failed run leaves its directory to look at.
+    def close(ok: true)
+      if File.directory?(run_baked)
+        locked("baked") do
+          FileUtils.rm_rf(baked_root)
+          File.rename(run_baked, baked_root)
+        end
+      end
+      FileUtils.rm_rf(@run) if ok
     end
 
     # T1-T6: find the marks, run stage 0, write the baked tree.
@@ -90,13 +107,13 @@ module SpinelBake
     # T5: compile the original and the baked tree, run both and CRuby on
     # both, and compare. Returns the common output.
     def check(args = [])
-      baked_entry = baked_path(@entry)
+      baked_entry = File.join(run_baked, rel(@entry))
       runs = {
-        "spinel, original" => [compile(@entry, File.join(@work, "orig")), @root],
-        "spinel, baked" => [compile(baked_entry, File.join(@work, "app")), baked_root],
+        "spinel, original" => [compile(@entry, File.join(@run, "orig")), @root],
+        "spinel, baked" => [compile(baked_entry, File.join(@run, "app")), run_baked],
         # spinel freezes each String literal, as this flag does.
         "CRuby, original" => [[@ruby, "--enable-frozen-string-literal", @entry], @root],
-        "CRuby, baked" => [[@ruby, "--enable-frozen-string-literal", baked_entry], baked_root]
+        "CRuby, baked" => [[@ruby, "--enable-frozen-string-literal", baked_entry], run_baked]
       }
       outs = runs.transform_values { |(cmd, dir)| capture(*Array(cmd), *args, chdir: dir) }
       ref = outs["spinel, baked"]
@@ -111,8 +128,7 @@ module SpinelBake
     # T9: time each constant assignment of one run, and list the constants
     # worth a mark.
     def suggest(args = [], min_ms: 1.0)
-      dst = File.join(@work, "suggest")
-      FileUtils.rm_rf(dst)
+      dst = File.join(@run, "suggest")
       copy_tree(@root, dst, ["build", ".git"])
       consts = load_order(@entry).flat_map { |f| top_consts(f) }
       consts.group_by(&:file).each do |file, cs|
@@ -126,7 +142,7 @@ module SpinelBake
         end
         File.binwrite(File.join(dst, rel(file)), src)
       end
-      bin = compile(File.join(dst, rel(@entry)), File.join(@work, "suggest.bin"))
+      bin = compile(File.join(dst, rel(@entry)), File.join(@run, "suggest.bin"))
       _out, err, = capture(bin, *args, chdir: @root)
       times = err.scan(/^spinel-bake-time (\S+) (\S+)$/).to_h { |n, t| [n, t.to_f * 1000] }
       rows = consts.map do |c|
@@ -158,7 +174,7 @@ module SpinelBake
     def rel(path) = Pathname(path).relative_path_from(@root).to_s
     def where(c) = "#{rel(c.file)}:#{c.node.location.start_line}"
     def baked_root = File.join(@work, "baked")
-    def baked_path(file) = File.join(baked_root, rel(file))
+    def run_baked = File.join(@run, "baked")
 
     def tree(file)
       @trees[file] ||= begin
@@ -326,7 +342,7 @@ module SpinelBake
 
     # T2, T3, T6, T8: build and run stage 0, check it, and load its values.
     def stage0(consts, marked, files)
-      dir = File.join(@work, "bake0")
+      dir = File.join(@run, "stage0")
       FileUtils.mkdir_p(dir)
       src = bake0_source(consts, marked, dir)
       File.write(File.join(dir, "bake0.rb"), src)
@@ -336,10 +352,14 @@ module SpinelBake
         spinel_version, @int_overflow.to_s, @allow.sort
       ]))
       cache = File.join(@work, "cache", key)
-      if File.directory?(cache)
-        @log.puts "spinel-bake: stage 0: cached (#{key[0, 12]})"
-      else
-        run_stage0(dir, consts, cache)
+      # A second bake of the same key waits for the first, then takes its
+      # result.
+      locked("cache-#{key}") do
+        if File.directory?(cache)
+          @log.puts "spinel-bake: stage 0: cached (#{key[0, 12]})"
+        else
+          run_stage0(dir, consts, cache)
+        end
       end
       consts.each_with_index.to_h do |c, i|
         # ponytail: finds the root in the bytes only, not the home or another
@@ -446,8 +466,7 @@ module SpinelBake
 
     # T4: copy the tree and put the literals in place of the right sides.
     def write_baked(consts, values)
-      FileUtils.rm_rf(baked_root)
-      copy_tree(@root, baked_root, ["build", ".git"], inputs: false)
+      copy_tree(@root, run_baked, ["build", ".git"], inputs: false)
       consts.group_by(&:file).each do |file, cs|
         src = File.binread(file)
         cs.sort_by { |c| -c.node.value.location.start_offset }.each do |c|
@@ -459,7 +478,16 @@ module SpinelBake
           src[src.index("\n", v.end_offset) + 1...tail] = "" if tail > v.end_offset
           src[v.start_offset, v.length] = lit.b
         end
-        File.binwrite(baked_path(file), src)
+        File.binwrite(File.join(run_baked, rel(file)), src)
+      end
+    end
+
+    def locked(name)
+      dir = File.join(@work, ".lock")
+      FileUtils.mkdir_p(dir)
+      File.open(File.join(dir, name), File::RDWR | File::CREAT, 0o644) do |f|
+        f.flock(File::LOCK_EX)
+        yield
       end
     end
 

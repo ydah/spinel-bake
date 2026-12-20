@@ -16,6 +16,8 @@ parser = OptionParser.new do |o|
   o.on("--check", "also compile both trees, run them with ARGS and compare (T5)") { mode = :check }
   o.on("--suggest", "time the constants of one run and list the candidates (T9)") { mode = :suggest }
 end
+pr = nil
+ok = false
 begin
   args = parser.parse(ARGV)
   entry = args.shift or abort(parser.help)
@@ -29,6 +31,9 @@ begin
     $stderr.puts "spinel-bake: baked #{consts.map(&:name).join(', ')} into #{File.join(pr.work, 'baked')}"
     print pr.check(args) if mode == :check
   end
+  ok = true
 rescue SpinelBake::Error, OptionParser::ParseError, SystemCallError => e
   abort "spinel-bake: #{e.message}"
+ensure
+  pr&.close(ok: ok)
 end

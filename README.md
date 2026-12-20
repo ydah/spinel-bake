@@ -46,7 +46,7 @@ same feature inside the compiler (method 1) is on the branch
    allow = ["ENV:NAME", "time", "random"]` lets them through. A value that
    holds the path of the project, such as one built from `__dir__`, stops
    it too.
-3. Writes stage 0 (`build/bake/bake0/bake0.rb`): it loads the marked files
+3. Writes stage 0 (`build/bake/run/RUN/stage0/bake0.rb`; each run has its own directory, kept when it fails): it loads the marked files
    and writes each constant with `Marshal.dump`, and the `frozen?` flag of
    each object. Compiles it with spinel and runs it twice. Two runs that
    give two values stop it.
