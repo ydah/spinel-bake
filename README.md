@@ -116,7 +116,9 @@ an IO or a Hash with a default proc.
 | M1 | T9 `--suggest` | done |
 | M0 | the spec, error codes, conformance tests shared with the core | done: [docs/spec.md](docs/spec.md) |
 | M0 | the guard and the snapshot of stage 0 | done |
-| M0 | packed and marshal forms, the kind check | done |
+| M0 | packed and marshal forms, the kind check | done: packed builds 100000 words in 4.6 s ([bench/bake/m0.md](bench/bake/m0.md), round 3) |
+| M0 | the differential fuzz against CRuby (`make fuzz`, nightly in CI) | done |
+| M0 | the gem, `check`, `suggest --apply`, `cache`, `explain`, `doctor`, `--format=json`, projects of spin | done |
 | core PR 2 | A1-A5, A8, A10, A12 method 1 in the compiler | done on the branch |
 | core PR 2 | A6 Marshal bytes read back into `Mv` (links, cycles, Float, Bignum, Range, objects, frozen flags) | done |
 | core PR 2 | A7 the constant's kind from the value | done: the analysis types the constant from the baked value (`--emit-types` shows it); another assignment that widens it stops the build |
