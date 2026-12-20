@@ -91,7 +91,7 @@ module Conformance
     FileUtils.mkdir_p(work)
     rel = c.path.delete_prefix("#{c.root}/")
     o, e, st = Open3.capture3(c.env, spinel, rel, "-o", bin, *flags, chdir: c.root)
-    baked = e.scan(/^spinel: bake: (\S+?):/).flatten
+    baked = e.scan(/^spinel: bake: (\S+): /).flatten
     return Result.new(false, o + e, baked, (o + e).lines.first.to_s) unless st.success?
     out, = Open3.capture3(bin, chdir: c.root)
     Result.new(true, out, baked, nil)
