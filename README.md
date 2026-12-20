@@ -159,6 +159,43 @@ only by a path; those 12, `test/static_frozen_array_const.rb` and
 `SPINEL_GC_VERIFY=1 SPINEL_GC_STRESS=2`. See `docs/bake.md` and
 `docs/internals/bake.md` there.
 
+## Install
+
+```sh
+gem install spinel-bake   # needs CRuby 4.0, spinel and a C compiler
+spinel-bake doctor
+```
+
+## In CI
+
+Keep `build/bake/cache` between the runs: stage 0 runs only when what it
+depends on changed. The key of spinel-bake is in the cache itself, so the
+key of the CI cache only has to be new for each run. This job of
+GitHub Actions bakes, checks and builds `app.rb` (`.github/workflows/ci.yml`
+runs the same steps on `test/conformance/bake`):
+
+```yaml
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+      # Install spinel here, as your project does; it must be on PATH.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/bake/cache
+          key: bake-${{ runner.os }}-${{ github.sha }}
+          restore-keys: bake-${{ runner.os }}-
+      - run: gem install spinel-bake
+      - run: spinel-bake check app.rb
+      - run: spinel build/bake/baked/app.rb -o app
+```
+
 ## Build
 
 Needs CRuby 4.0 (the tool and the oracle) and a C compiler.

@@ -1,0 +1,7 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Usage: spinel-bake [COMMAND] [options] ENTRY.rb [-- ARGS]; --help lists them.
+require_relative "../lib/spinel_bake"
+
+exit SpinelBake::CLI.run(ARGV)

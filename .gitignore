@@ -4,3 +4,4 @@ build/
 config.mk
 /bench/bake/*/data/
 /bench/bake/*/build/
+*.gem

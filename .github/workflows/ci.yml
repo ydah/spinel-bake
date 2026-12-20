@@ -31,6 +31,17 @@ jobs:
         run: make deps MAKEFLAGS="-j$(getconf _NPROCESSORS_ONLN)"
       - name: make test
         run: make test
+      - name: Build the gem
+        run: gem build spinel-bake.gemspec
+      # The example of the README, on the kana example of the tests: the
+      # cache of stage 0 is kept between the runs.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test/conformance/bake/build/bake/cache
+          key: bake-${{ runner.os }}-${{ github.sha }}
+          restore-keys: bake-${{ runner.os }}-
+      - name: Bake the example
+        run: bin/spinel-bake check --spinel spinel/spinel test/conformance/bake/kana.rb
 
   spinel-master:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
