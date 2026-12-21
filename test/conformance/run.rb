@@ -20,8 +20,9 @@
 #   # bake-impl-core: xfail REASON   the implementation is known to differ
 #   # bake-impl-m0: skip REASON      the case does not apply to it
 #
-# An xfail that passes fails, so that its line goes. The core has no
-# codes yet: a case that must stop passes there when the build stops.
+# An xfail that passes fails, so that its line goes. A stop of the core
+# with no code (`spinel: FILE:LINE: error[CODE]: ...`) passes a case that
+# must stop.
 #
 # With --impl=core and SPINEL_CORE_SRC (the checkout of the branch), the
 # guard of the core, lib/spinel_bake_guard.c there, must be the same file
@@ -92,7 +93,10 @@ module Conformance
     rel = c.path.delete_prefix("#{c.root}/")
     o, e, st = Open3.capture3(c.env, spinel, rel, "-o", bin, *flags, chdir: c.root)
     baked = e.scan(/^spinel: bake: (\S+): /).flatten
-    return Result.new(false, o + e, baked, (o + e).lines.first.to_s) unless st.success?
+    unless st.success?
+      m = (o + e).match(/^spinel: (?:(\S+?): )?error\[(SB\d{4})\]/)
+      return Result.new(false, o + e, baked, m ? "#{[m[1], "error[#{m[2]}]"].compact.join(': ')}\n" : (o + e).lines.first.to_s)
+    end
     out, = Open3.capture3(bin, chdir: c.root)
     Result.new(true, out, baked, nil)
   end
@@ -132,7 +136,7 @@ module Conformance
   def self.main(which, spinel, only = [], out: $stdout)
     work = Dir.mktmpdir("spinel-bake-conformance")
     counts = Hash.new(0)
-    if which == :core && (core = ENV["SPINEL_CORE_SRC"])
+    if which == :core && !(core = ENV["SPINEL_CORE_SRC"].to_s).empty?
       ours = File.expand_path("../../lib/spinel_bake/guard.c", __dir__)
       theirs = File.join(core, "lib/spinel_bake_guard.c")
       same = File.file?(theirs) && File.binread(theirs) == File.binread(ours)
