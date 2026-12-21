@@ -124,6 +124,7 @@ an IO or a Hash with a default proc.
 | core PR 2 | A7 the constant's kind from the value | done: the analysis types the constant from the baked value (`--emit-types` shows it); another assignment that widens it stops the build |
 | core PR 2 | A9 inputs in the cache and in `spin build` (`[bake]` of `spin.toml`) | done |
 | core PR 2 | A11 `spinel bake --suggest` | done |
+| core PR 2 | stage 0 under the guard of this tool, its codes, two runs, the root (SB0105) | done on the branch: `make conformance-core` passes |
 | core PR 3 | B1-B3 a constant's frozen Array literal as a static object | done |
 | core PR 4 | B4 a deeply frozen baked Array as a static object | done |
 | core PR 4 | B5 measure, `--bake-mode=marshal\|static\|auto` | done: `auto` takes static whenever it can |
@@ -143,17 +144,20 @@ The measurements in short (Apple M4 Pro, [bench/bake/m0.md](bench/bake/m0.md)):
 
 Branch `build-time-init` of ydah/spinel, at the pin above. `spinel app.rb
 --bake-input='data/*'` builds stage 0 with the compiler itself
-(`--bake-stage0`), runs it, and writes the value into the C. Stage 0
-replaces `getenv`, `time`, `clock_gettime`, `getcwd`, `open` and `fopen`
-with checks (`--bake-allow`, `--bake-input`), and refuses `ARGV` and `$0`.
-`--bake-verify` runs stage 0 twice. The results are cached by the C of
-stage 0, the inputs, the compiler and the options. The compiler reads the
+(`--bake-stage0`), runs it twice, and writes the value into the C. Stage 0
+links the guard of this tool (`lib/spinel_bake_guard.c` there is
+`lib/spinel_bake/guard.c` here) and stops with the codes of
+[docs/spec.md](docs/spec.md); it refuses `ARGV` and `$0` too. The results
+are cached by the C of stage 0, the guard, the inputs, the compiler and the
+options. The core passes the conformance tests (`make conformance-core`),
+also under the checks of the GC and with the compiler under ASan, but for
+the three differences of section 10 of the spec. The compiler reads the
 Marshal bytes back, types the constant from the value, and writes a frozen Array as a static object, a Hash of
 Strings to Integers from its pairs, and anything else as Marshal bytes
 loaded at startup. `spinel bake --suggest` lists the constants worth a mark.
 `spin build` reads `[bake]` of `spin.toml`.
 
-`make bake-test` runs 29 checks (`test/bake`). The C of 1538 tests of the
+`make bake-test` runs 31 checks (`test/bake`). The C of 1538 tests of the
 corpus (every 10th, and each that freezes an Array literal) is the same as
 on the pin but for the 12 that write a static Array (B3) and 6 that differ
 only by a path; those 12, `test/static_frozen_array_const.rb` and

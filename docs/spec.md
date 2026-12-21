@@ -281,10 +281,12 @@ first.
 | A mark at the end of a line | error | error | read as a comment (xfail `err_trailing_mark`) |
 | Calls allowed in a file of definitions | the list of section 3 | as specified | a shorter list (xfail `defs`) |
 | A value that holds a path | error | error | baked (xfail `err_path`) |
-| Two runs of stage 0 | on a miss, always | always | with `--bake-verify` |
+| Two runs of stage 0 | on a miss, always | always | always; `--bake-verify` runs past the cache |
 | Comparison with CRuby | a feature of the tool, not of the spec | the oracle | none |
 | A file that is not an input | error | error | error |
 | A read by a relative path | error | error | error |
+| The guard of stage 0 | section 4 | `lib/spinel_bake/guard.c` | the same file, `lib/spinel_bake_guard.c` |
+| Error codes | section 7 | all | those of stage 0 (SB0105, SB02xx); other stops carry none |
 | Objects and shared parts | baked | marshal form | baked |
 
 Each difference is an `# bake-impl-core: xfail` line of a conformance
